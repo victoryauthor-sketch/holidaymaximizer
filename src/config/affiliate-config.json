@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "provider": "google_flights_default",
+  "partnerConfigured": false,
+  "affiliateId": "",
+  "templates": {
+    "google_flights_default": "https://www.google.com/travel/flights?q={query}",
+    "skyscanner": "https://www.skyscanner.net/transport/flights-from/{originCode}/?oym={startYm}&iym={endYm}&associateid={affiliateId}",
+    "travelpayouts": "https://tp.media/r?marker={affiliateId}&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch"
+  },
+  "disclosure": {
+    "en": "Check flights for these dates (disclosed travel link)",
+    "fr": "Comparer les vols pour ces dates (lien voyage déclaré)",
+    "de": "Flüge für diesen Zeitraum prüfen (gekennzeichneter Reiselink)"
+  }
+}

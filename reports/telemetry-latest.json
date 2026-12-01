@@ -1,0 +1,24 @@
+{
+  "pulledAt": "2026-12-01T09:57:23.205Z",
+  "d1": {
+    "status": "error",
+    "error": "Command failed: npx.cmd wrangler d1 execute holidaymaximizer-telemetry --remote --json --command SELECT country_selected, event_type, SUM(total_count) AS total FROM telemetry_daily WHERE event_date >= '2026-11-03' AND country_selected != '' GROUP BY country_selected, event_type ORDER BY total DESC LIMIT 60;\nThe process cannot access the file because it is being used by another process.\r\n"
+  },
+  "cloudflareEdge": {
+    "status": "unconfigured",
+    "note": "Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID for GraphQL zone analytics."
+  },
+  "gsc": {
+    "status": "unconfigured",
+    "note": "Set GSC_SERVICE_ACCOUNT_JSON secret to enable zero-2FA Google Search Console Search Analytics API."
+  },
+  "bing": {
+    "status": "unconfigured",
+    "note": "Set BING_API_KEY secret to pull Bing Webmaster query/page stats."
+  },
+  "adsterra": {
+    "status": "unconfigured",
+    "domainId": 6176073,
+    "note": "Set ADSTERRA_API_TOKEN secret for live Adsterra v3 revenue/CPM stats."
+  }
+}

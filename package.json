@@ -1,0 +1,14 @@
+{
+  "name": "holidaymaximizer",
+  "version": "14.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/expand_verified_holidays.mjs && node scripts/build_v13.mjs",
+    "test": "node verify_acceptance_v13_2.mjs",
+    "og": "node scripts/generate_og_cards.mjs",
+    "autopilot:pull": "node scripts/autopilot/pull-metrics.mjs",
+    "autopilot:optimize": "node scripts/autopilot/ai-optimizer.mjs",
+    "autopilot:run": "node scripts/autopilot/safe-run.mjs"
+  }
+}

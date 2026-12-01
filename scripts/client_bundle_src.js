@@ -6,6 +6,10 @@ const HM = {
   cache: {},
   lastTrips: [],
   lastPlan: null,
+  lastHolidays: [],
+  extraFreeDays: new Set(),
+  blackoutDays: new Set(),
+  customClickMode: 'free',
   telemetry: { events: [], returnUser: false, visitCount: 1 }
 };
 const $ = s => document.querySelector(s);
@@ -42,14 +46,29 @@ const ADSTERRA_CONFIG = {
   }
 };
 
-const REFERRAL_CONFIG = {
+const REFERRAL_CONFIG = /*__AFFILIATE_CONFIG_START__*/ {
   enabled: true,
+  provider: 'google_flights_default',
   partnerConfigured: false,
-  buildUrl(countryName, startIso, endIso) {
+  affiliateId: '',
+  templates: {
+    google_flights_default: 'https://www.google.com/travel/flights?q={query}',
+    skyscanner: 'https://www.skyscanner.net/transport/flights-from/{originCode}/?oym={startYm}&iym={endYm}&associateid={affiliateId}',
+    travelpayouts: 'https://tp.media/r?marker={affiliateId}&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch'
+  },
+  buildUrl(countryName, startIso, endIso, originCode = '') {
     const q = encodeURIComponent(`${countryName} ${startIso} to ${endIso}`);
+    if (this.partnerConfigured && this.affiliateId && this.templates[this.provider]) {
+      return this.templates[this.provider]
+        .replace('{query}', q)
+        .replace('{originCode}', encodeURIComponent((originCode || 'uk').toLowerCase()))
+        .replace('{startYm}', String(startIso).slice(2, 7).replace('-', ''))
+        .replace('{endYm}', String(endIso).slice(2, 7).replace('-', ''))
+        .replace('{affiliateId}', encodeURIComponent(this.affiliateId));
+    }
     return `https://www.google.com/travel/flights?q=${q}`;
   }
-};
+} /*__AFFILIATE_CONFIG_END__*/;
 
 function makeDate(y, m, d) {
   return new Date(y, m, d, 12, 0, 0);
@@ -75,62 +94,102 @@ function isWeekend(d, pattern = 'mon-fri') {
   if (pattern === 'tue-sat') return day === 0 || day === 1;
   return day === 0 || day === 6;
 }
+
+function localeTag(lang) {
+  if (lang === 'fr') return 'fr-FR';
+  if (lang === 'de') return 'de-DE';
+  return 'en-GB';
+}
+
+function tStr(en, fr, de) {
+  if (HM.lang === 'fr') return fr;
+  if (HM.lang === 'de') return de || en;
+  return en;
+}
+
 function getPatternMeta(pattern = 'mon-fri', lang = 'en') {
-  const fr = lang === 'fr';
+  const pick = (en, fr, de) => (lang === 'fr' ? fr : lang === 'de' ? de : en);
   const map = {
     'mon-fri': {
       workdaysPerWeek: 5,
-      workLabel: fr ? 'Semaine Lun–Ven' : 'Mon–Fri workweek',
-      restLabel: fr ? 'jours de week-end (Sam–Dim)' : 'weekend days (Sat–Sun)',
-      restShort: fr ? 'jours de week-end' : 'weekend days',
-      assumption: fr
-        ? 'Hypothèse : jours ouvrés du lundi au vendredi, repos le samedi et le dimanche.'
-        : 'Schedule assumption: Monday–Friday workdays with Saturday–Sunday rest days.'
+      workLabel: pick('Mon–Fri workweek', 'Semaine Lun–Ven', 'Mo–Fr Arbeitswoche'),
+      restLabel: pick('weekend days (Sat–Sun)', 'jours de week-end (Sam–Dim)', 'Wochenendtage (Sa–So)'),
+      restShort: pick('weekend days', 'jours de week-end', 'Wochenendtage'),
+      assumption: pick(
+        'Schedule assumption: Monday–Friday workdays with Saturday–Sunday rest days.',
+        'Hypothèse : jours ouvrés du lundi au vendredi, repos le samedi et le dimanche.',
+        'Annahme: Arbeitstage Montag–Freitag, freie Wochenendtage Samstag–Sonntag.'
+      )
     },
     'mon-thu': {
       workdaysPerWeek: 4,
-      workLabel: fr ? 'Semaine de 4 jours Lun–Jeu' : '4-day Mon–Thu workweek',
-      restLabel: fr ? 'jours de repos (Ven–Dim)' : 'rest days (Fri–Sun)',
-      restShort: fr ? 'jours de repos (Ven–Dim)' : 'rest days (Fri–Sun)',
-      assumption: fr
-        ? 'Hypothèse : semaine de 4 jours (lundi–jeudi travaillés, vendredi–dimanche en repos). Les jours fériés tombant un vendredi, samedi ou dimanche ne sont pas comptés comme jours ouvrés économisés.'
-        : 'Schedule assumption: 4-day Monday–Thursday workweek with Friday–Sunday rest days. Public holidays falling on Friday–Sunday are already rest days unless your contract grants a replacement day.'
+      workLabel: pick('4-day Mon–Thu workweek', 'Semaine de 4 jours Lun–Jeu', '4-Tage-Woche Mo–Do'),
+      restLabel: pick('rest days (Fri–Sun)', 'jours de repos (Ven–Dim)', 'Ruhetage (Fr–So)'),
+      restShort: pick('rest days (Fri–Sun)', 'jours de repos (Ven–Dim)', 'Ruhetage (Fr–So)'),
+      assumption: pick(
+        'Schedule assumption: 4-day Monday–Thursday workweek with Friday–Sunday rest days. Public holidays falling on Friday–Sunday are already rest days unless your contract grants a replacement day.',
+        'Hypothèse : semaine de 4 jours (lundi–jeudi travaillés, vendredi–dimanche en repos). Les jours fériés tombant un vendredi, samedi ou dimanche ne sont pas comptés comme jours ouvrés économisés.',
+        'Annahme: 4-Tage-Woche Montag–Donnerstag (Freitag–Sonntag frei). Feiertage von Freitag bis Sonntag zählen als reguläre Ruhetage.'
+      )
     },
     'sun-thu': {
       workdaysPerWeek: 5,
-      workLabel: fr ? 'Semaine Dim–Jeu' : 'Sun–Thu workweek',
-      restLabel: fr ? 'jours de week-end (Ven–Sam)' : 'weekend days (Fri–Sat)',
-      restShort: fr ? 'jours de week-end (Ven–Sam)' : 'weekend days (Fri–Sat)',
-      assumption: fr
-        ? 'Hypothèse : jours ouvrés du dimanche au jeudi, week-end le vendredi et le samedi.'
-        : 'Schedule assumption: Sunday–Thursday workdays with Friday–Saturday weekend rest days.'
+      workLabel: pick('Sun–Thu workweek', 'Semaine Dim–Jeu', 'So–Do Arbeitswoche'),
+      restLabel: pick('weekend days (Fri–Sat)', 'jours de week-end (Ven–Sam)', 'Wochenendtage (Fr–Sa)'),
+      restShort: pick('weekend days (Fri–Sat)', 'jours de week-end (Ven–Sam)', 'Wochenendtage (Fr–Sa)'),
+      assumption: pick(
+        'Schedule assumption: Sunday–Thursday workdays with Friday–Saturday weekend rest days.',
+        'Hypothèse : jours ouvrés du dimanche au jeudi, week-end le vendredi et le samedi.',
+        'Annahme: Arbeitstage Sonntag–Donnerstag mit Ruhetagen am Freitag und Samstag.'
+      )
     },
     'tue-sat': {
       workdaysPerWeek: 5,
-      workLabel: fr ? 'Semaine Mar–Sam' : 'Tue–Sat workweek',
-      restLabel: fr ? 'jours de repos (Dim–Lun)' : 'rest days (Sun–Mon)',
-      restShort: fr ? 'jours de repos (Dim–Lun)' : 'rest days (Sun–Mon)',
-      assumption: fr
-        ? 'Hypothèse : jours ouvrés du mardi au samedi, repos le dimanche et le lundi.'
-        : 'Schedule assumption: Tuesday–Saturday workdays with Sunday–Monday rest days.'
+      workLabel: pick('Tue–Sat workweek', 'Semaine Mar–Sam', 'Di–Sa Arbeitswoche'),
+      restLabel: pick('rest days (Sun–Mon)', 'jours de repos (Dim–Lun)', 'Ruhetage (So–Mo)'),
+      restShort: pick('rest days (Sun–Mon)', 'jours de repos (Dim–Lun)', 'Ruhetage (So–Mo)'),
+      assumption: pick(
+        'Schedule assumption: Tuesday–Saturday workdays with Sunday–Monday rest days.',
+        'Hypothèse : jours ouvrés du mardi au samedi, repos le dimanche et le lundi.',
+        'Annahme: Arbeitstage Dienstag–Samstag mit Ruhetagen am Sonntag und Montag.'
+      )
     }
   };
   return map[pattern] || map['mon-fri'];
 }
 
+const FMT_CACHE = {};
 function fmt(d, withYear = false) {
-  return new Intl.DateTimeFormat(HM.lang === 'fr' ? 'fr-FR' : 'en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(withYear ? { year: 'numeric' } : {})
-  }).format(d);
+  const tag = localeTag(HM.lang);
+  const key = `${tag}-${withYear ? 'y' : 'n'}`;
+  if (!FMT_CACHE[key]) {
+    FMT_CACHE[key] = new Intl.DateTimeFormat(tag, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      ...(withYear ? { year: 'numeric' } : {})
+    });
+  }
+  return FMT_CACHE[key].format(d);
+}
+function fmtMonthShort(d) {
+  const tag = localeTag(HM.lang);
+  const key = `m-${tag}`;
+  if (!FMT_CACHE[key]) {
+    FMT_CACHE[key] = new Intl.DateTimeFormat(tag, { month: 'short' });
+  }
+  return FMT_CACHE[key].format(d);
 }
 function fmtEfficiency(n) {
-  return new Intl.NumberFormat(HM.lang === 'fr' ? 'fr-FR' : 'en-GB', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(n);
+  const tag = localeTag(HM.lang);
+  const key = `num-${tag}`;
+  if (!FMT_CACHE[key]) {
+    FMT_CACHE[key] = new Intl.NumberFormat(tag, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+  return FMT_CACHE[key].format(n);
 }
 function baseCode(code) {
   return code.includes('-') ? code.split('-')[0] : code;
@@ -139,11 +198,17 @@ function baseCode(code) {
 function trackAggregateEvent(event, extra = {}) {
   try {
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const route = typeof location !== 'undefined' ? (location.pathname || '/') : '/';
+    const countrySelected = extra.countryPage || ($('#region')?.value || $('#locale')?.value || '');
     const payload = {
+      event_type: event,
       event,
+      route,
+      country_selected: countrySelected,
+      countryPage: countrySelected,
+      device_type: isMobile ? 'mobile' : 'desktop',
       device: isMobile ? 'mobile' : 'desktop',
       lang: HM.lang || 'en',
-      countryPage: extra.countryPage || ($('#locale')?.value || ''),
       slot: extra.slot || '',
       unit: extra.unit || '',
       ts: Date.now()
@@ -189,18 +254,14 @@ function setupLanguageSwitch() {
   const tail = location.search + location.hash;
   const altEn = document.querySelector('link[rel="alternate"][hreflang="en"]')?.getAttribute('href');
   const altFr = document.querySelector('link[rel="alternate"][hreflang="fr"]')?.getAttribute('href');
+  const altDe = document.querySelector('link[rel="alternate"][hreflang="de"]')?.getAttribute('href');
   for (const a of links) {
     const t = a.textContent.trim().toUpperCase();
-    if (t === 'EN' && altEn) {
+    const targetAlt = t === 'EN' ? altEn : t === 'FR' ? altFr : t === 'DE' ? altDe : null;
+    if (targetAlt) {
       try {
-        const u = new URL(altEn);
-        a.href = u.pathname + tail;
-      } catch (_) {}
-    }
-    if (t === 'FR' && altFr) {
-      try {
-        const u = new URL(altFr);
-        a.href = u.pathname + tail;
+        const u = new URL(targetAlt);
+        a.href = (u.search ? u.pathname + u.search + u.hash : u.pathname + tail);
       } catch (_) {}
     }
   }
@@ -209,8 +270,9 @@ function setupLanguageSwitch() {
 function canonicalHolidayName(code, date, name) {
   const cc = baseCode(code), md = date.slice(5);
   const fr = HM.lang === 'fr';
+  const de = HM.lang === 'de';
   const map = {
-    DK: { '12-25': fr ? 'Jour de Noël' : 'Christmas Day', '12-26': fr ? 'Deuxième jour de Noël' : 'Second Day of Christmas' },
+    DK: { '12-25': fr ? 'Jour de Noël' : de ? '1. Weihnachtstag' : 'Christmas Day', '12-26': fr ? 'Deuxième jour de Noël' : de ? '2. Weihnachtstag' : 'Second Day of Christmas' },
     GB: { '12-25': fr ? 'Jour de Noël' : 'Christmas Day', '12-26': 'Boxing Day' },
     IE: { '12-25': fr ? 'Jour de Noël' : 'Christmas Day', '12-26': fr ? 'Saint-Étienne' : "St Stephen's Day" },
     AU: { '12-26': 'Boxing Day' },
@@ -236,7 +298,10 @@ async function apiHolidays(code, year) {
   } catch (_) {}
   try {
     const r = await fetch(`https://nagerholidays.com/api/v4/Holidays/${cc}/${year}`, { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return [];
+    if (!r.ok) {
+      HM.cache[key] = [];
+      return [];
+    }
     const a = await r.json();
     HM.cache[key] = a;
     try {
@@ -244,6 +309,7 @@ async function apiHolidays(code, year) {
     } catch (_) {}
     return a;
   } catch (_) {
+    HM.cache[key] = [];
     return [];
   }
 }
@@ -264,7 +330,7 @@ function nextWorkingDay(afterDate, hmap, pattern = 'mon-fri') {
   return cur;
 }
 
-function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null, pattern = 'mon-fri') {
+function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null, pattern = 'mon-fri', blackoutSet = null) {
   const hmap = new Map(hs.map(h => [h.date, h.name]));
   const cand = [];
   const selectedStart = makeDate(year, 0, 1);
@@ -274,56 +340,80 @@ function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null,
   const searchEnd = makeDate(year + 1, 0, 31);
   const maxWorkdaysInWeek = getPatternMeta(pattern).workdaysPerWeek;
 
-  for (let d = new Date(start); d <= lastStart; d = addDays(d, 1)) {
-    if (earliest && d < earliest) continue;
+  // Precompute 14-month daily timeline (start - 1 day .. searchEnd + 1 day) once (~429 items)
+  const timeline = [];
+  const preStart = addDays(start, -1);
+  const postEnd = addDays(searchEnd, 1);
+  for (let cur = new Date(preStart); cur <= postEnd; cur = addDays(cur, 1)) {
+    const key = iso(cur);
+    const isRest = isWeekend(cur, pattern);
+    const hName = hmap.get(key) || '';
+    let type = 'work';
+    if (hName && !isRest) type = 'holiday';
+    else if (isRest) type = 'weekend';
+    timeline.push({
+      date: cur,
+      type,
+      name: hName,
+      onRestDay: Boolean(hName && isRest),
+      yr: cur.getFullYear(),
+      isFree: isRest || Boolean(hName),
+      isBlackout: Boolean(blackoutSet && type === 'work' && blackoutSet.has(key))
+    });
+  }
+
+  // Index 1 in timeline corresponds to `start`
+  const maxIdx = timeline.length - 2; // corresponds to `searchEnd`
+  for (let sIdx = 1; sIdx <= maxIdx; sIdx++) {
+    const dObj = timeline[sIdx].date;
+    if (dObj > lastStart) break;
+    if (earliest && dObj < earliest) continue;
     for (let len = minTrip; len <= maxTrip; len++) {
-      const e = addDays(d, len - 1);
-      if (e > searchEnd) break;
-      if (e < selectedStart) continue;
-      let leave = 0, hol = 0, weekend = 0, restHol = 0, curLeaveRun = 0, maxLeaveRun = 0;
-      const days = [];
+      const eIdx = sIdx + len - 1;
+      if (eIdx > maxIdx) break;
+      const eObj = timeline[eIdx].date;
+      if (eObj < selectedStart) continue;
+
+      let leave = 0, hol = 0, weekend = 0, restHol = 0, curLeaveRun = 0, maxLeaveRun = 0, hitsBlackout = false;
       const leaveByYear = {};
-      for (let x = new Date(d); x <= e; x = addDays(x, 1)) {
-        const key = iso(x);
-        const isRest = isWeekend(x, pattern);
-        const hName = hmap.get(key) || '';
-        let type = 'work';
-        if (hName && !isRest) {
-          type = 'holiday';
+      for (let k = sIdx; k <= eIdx; k++) {
+        const item = timeline[k];
+        if (item.type === 'holiday') {
           hol++;
           curLeaveRun = 0;
-        } else if (isRest) {
-          type = 'weekend';
+        } else if (item.type === 'weekend') {
           weekend++;
-          if (hName) restHol++;
+          if (item.onRestDay) restHol++;
           curLeaveRun = 0;
         } else {
+          if (item.isBlackout) {
+            hitsBlackout = true;
+            break;
+          }
           leave++;
+          if (leave > budget) break;
           curLeaveRun++;
           if (curLeaveRun > maxLeaveRun) maxLeaveRun = curLeaveRun;
-          const yr = x.getFullYear();
-          leaveByYear[yr] = (leaveByYear[yr] || 0) + 1;
+          leaveByYear[item.yr] = (leaveByYear[item.yr] || 0) + 1;
         }
-        days.push({ date: new Date(x), type, name: hName, onRestDay: Boolean(hName && isRest) });
       }
-      if (leave < 1 || leave > budget || hol < 1) continue;
-      const prevKey = iso(addDays(d, -1));
-      const nextKey = iso(addDays(e, 1));
-      const prevFree = isWeekend(addDays(d, -1), pattern) || hmap.has(prevKey);
-      const nextFree = isWeekend(addDays(e, 1), pattern) || hmap.has(nextKey);
-      const startsOnFree = days[0].type !== 'work';
-      const endsOnFree = days[days.length - 1].type !== 'work';
+      if (hitsBlackout || leave < 1 || leave > budget || hol < 1) continue;
+
+      const prevFree = timeline[sIdx - 1].isFree;
+      const nextFree = timeline[eIdx + 1].isFree;
+      const startsOnFree = timeline[sIdx].type !== 'work';
+      const endsOnFree = timeline[eIdx].type !== 'work';
       const isTrueBridge = startsOnFree && endsOnFree && !prevFree && !nextFree && maxLeaveRun < maxWorkdaysInWeek;
-      const crossesPrev = d < selectedStart;
-      const crossesNext = e > selectedEnd;
+      const crossesPrev = dObj < selectedStart;
+      const crossesNext = eObj > selectedEnd;
       const eff = len / leave;
       const boundaryBonus = (crossesPrev || crossesNext) ? 2.5 : 0;
       const bridgeBonus = isTrueBridge ? 3.5 : (startsOnFree && endsOnFree ? 1.5 : 0);
       const score = eff * 12 + len * 0.28 + hol * 0.45 - (leave / budget) * 0.15 + boundaryBonus + bridgeBonus;
-      const returnDate = nextWorkingDay(e, hmap, pattern);
+      const returnDate = nextWorkingDay(eObj, hmap, pattern);
       cand.push({
-        start: new Date(d),
-        end: e,
+        start: dObj,
+        end: eObj,
         returnDate,
         leave,
         total: len,
@@ -332,7 +422,7 @@ function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null,
         restHol,
         efficiency: eff,
         score,
-        days,
+        days: timeline.slice(sIdx, eIdx + 1),
         leaveByYear,
         crossesPrev,
         crossesNext,
@@ -343,8 +433,8 @@ function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null,
   return cand;
 }
 
-function optimize(hs, year, budget, minTrip, maxTrip, earliest = null, pattern = 'mon-fri') {
-  const cand = generateCandidates(hs, year, budget, minTrip, maxTrip, earliest, pattern);
+function optimize(hs, year, budget, minTrip, maxTrip, earliest = null, pattern = 'mon-fri', blackoutSet = null) {
+  const cand = generateCandidates(hs, year, budget, minTrip, maxTrip, earliest, pattern, blackoutSet);
   cand.sort((a, b) => b.score - a.score || b.total - a.total || a.leave - b.leave);
   const out = [];
   const overlaps = (a, b) => Math.max(a.start, b.start) <= Math.min(a.end, b.end);
@@ -364,9 +454,8 @@ function optimize(hs, year, budget, minTrip, maxTrip, earliest = null, pattern =
   return out.slice(0, 10);
 }
 
-function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri') {
-  const fr = HM.lang === 'fr';
-  const allCand = generateCandidates(hs, year, budget, 3, 16, earliest, pattern)
+function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri', blackoutSet = null) {
+  const allCand = generateCandidates(hs, year, budget, 3, 16, earliest, pattern, blackoutSet)
     .filter(c => c.isTrueBridge && (c.leaveByYear[year] || 0) >= 1 && !c.crossesPrev);
 
   allCand.sort((a, b) => a.end - b.end || a.start - b.start);
@@ -384,9 +473,11 @@ function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri')
       multiplier: 0,
       leaveByYear: { [year]: 0 },
       boundaryNote: '',
-      unusedReason: fr
-        ? 'Aucun pont de jour férié disponible sur cette période avec ce rythme de travail.'
-        : 'No public-holiday bridge windows were found for this period and workweek pattern.'
+      unusedReason: tStr(
+        'No public-holiday bridge windows were found for this period and workweek pattern.',
+        'Aucun pont de jour férié disponible sur cette période avec ce rythme de travail.',
+        'Für diesen Zeitraum und diese Arbeitswoche wurden keine Brückentag-Fenster gefunden.'
+      )
     };
   }
 
@@ -452,33 +543,44 @@ function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri')
 
   const otherYears = Object.keys(combinedLeaveByYear).filter(y => Number(y) !== Number(year) && combinedLeaveByYear[y] > 0);
   const boundaryNote = otherYears.length
-    ? (fr
-      ? `Frontière d’exercice : ${combinedLeaveByYear[year] || 0} jour(s) posé(s) en ${year} et ${otherYears.map(y => `${combinedLeaveByYear[y]} jour(s) en ${y}`).join(', ')}. Vérifiez la période de référence de votre employeur.`
-      : `Leave-year boundary: ${combinedLeaveByYear[year] || 0} booked leave day(s) fall in ${year} and ${otherYears.map(y => `${combinedLeaveByYear[y]} leave day(s) fall in ${y}`).join(', ')}. Confirm which employer leave year each date is deducted from.`)
-    : (fr
-      ? `Frontière d’exercice : les ${usedLeave} jours posés se situent tous sur l’année civile ${year} (vérifiez si votre exercice de congés court de janv. à déc., d’avr. à mars ou de mai à avr.).`
-      : `Leave-year boundary: all ${usedLeave} booked leave days fall within calendar year ${year} (check whether your employer leave year runs Jan–Dec, Apr–Mar or May–Apr).`);
+    ? tStr(
+      `Leave-year boundary: ${combinedLeaveByYear[year] || 0} booked leave day(s) fall in ${year} and ${otherYears.map(y => `${combinedLeaveByYear[y]} leave day(s) fall in ${y}`).join(', ')}. Confirm which employer leave year each date is deducted from.`,
+      `Frontière d’exercice : ${combinedLeaveByYear[year] || 0} jour(s) posé(s) en ${year} et ${otherYears.map(y => `${combinedLeaveByYear[y]} jour(s) en ${y}`).join(', ')}. Vérifiez la période de référence de votre employeur.`,
+      `Urlaubsjahresgrenze: ${combinedLeaveByYear[year] || 0} Urlaubstag(e) liegen in ${year} und ${otherYears.map(y => `${combinedLeaveByYear[y]} Tag(e) in ${y}`).join(', ')}. Prüfen Sie die Anrechnung beim Arbeitgeber.`
+    )
+    : tStr(
+      `Leave-year boundary: all ${usedLeave} booked leave days fall within calendar year ${year} (check whether your employer leave year runs Jan–Dec, Apr–Mar or May–Apr).`,
+      `Frontière d’exercice : les ${usedLeave} jours posés se situent tous sur l’année civile ${year} (vérifiez si votre exercice de congés court de janv. à déc., d’avr. à mars ou de mai à avr.).`,
+      `Urlaubsjahresgrenze: Alle ${usedLeave} geplanten Urlaubstage liegen im Kalenderjahr ${year}.`
+    );
 
-  // Determine exact reason if left > 0
   const overlaps = (a, b) => Math.max(a.start, b.start) <= Math.min(a.end, b.end);
   const nextUnpicked = allCand.find(c => !picks.some(p => overlaps(c, p)) && c.leave > left);
   let unusedReason = '';
   if (left === 0) {
-    unusedReason = fr
-      ? `100 % du budget de ${budget} jours est utilisé sur des ponts sans chevauchement.`
-      : `All ${budget} leave days in your allowance are allocated across non-overlapping holiday bridges.`;
+    unusedReason = tStr(
+      `All ${budget} leave days in your allowance are allocated across non-overlapping holiday bridges.`,
+      `100 % du budget de ${budget} jours est utilisé sur des ponts sans chevauchement.`,
+      `Alle ${budget} Urlaubstage Ihres Budgets sind optimal auf überschneidungsfreie Brückentage verteilt.`
+    );
   } else if (earliest) {
-    unusedReason = fr
-      ? `Pourquoi ${left} jour(s) restent libres : les dates passées de ${year} sont exclues et tous les ponts fériés restants de ${year} sont déjà couverts.`
-      : `Why ${left} leave day${left === 1 ? ' remains' : 's remain'} unused: past dates in ${year} are excluded and all remaining ${year} public-holiday bridges have been captured.`;
+    unusedReason = tStr(
+      `Why ${left} leave day${left === 1 ? ' remains' : 's remain'} unused: past dates in ${year} are excluded and all remaining ${year} public-holiday bridges have been captured.`,
+      `Pourquoi ${left} jour(s) restent libres : les dates passées de ${year} sont exclues et tous les ponts fériés restants de ${year} sont déjà couverts.`,
+      `Warum ${left} Urlaubstag(e) übrig bleiben: Vergangene Daten in ${year} sind ausgeblendet und alle verbleibenden Brückentage in ${year} sind bereits abgedeckt.`
+    );
   } else if (nextUnpicked) {
-    unusedReason = fr
-      ? `Pourquoi ${left} jour(s) restent libres : le prochain pont férié sans chevauchement nécessite ${nextUnpicked.leave} jours de congé (${fmt(nextUnpicked.start)} – ${fmt(nextUnpicked.end)}). Gardez ces ${left} jour(s) pour des journées isolées ou un week-end prolongé.`
-      : `Why ${left} leave day${left === 1 ? ' remains' : 's remain'} unused: the next non-overlapping holiday bridge requires ${nextUnpicked.leave} leave days (${fmt(nextUnpicked.start)} – ${fmt(nextUnpicked.end)}). Keep ${left === 1 ? 'this day' : `these ${left} days`} for standalone personal days or a long weekend.`;
+    unusedReason = tStr(
+      `Why ${left} leave day${left === 1 ? ' remains' : 's remain'} unused: the next non-overlapping holiday bridge requires ${nextUnpicked.leave} leave days (${fmt(nextUnpicked.start)} – ${fmt(nextUnpicked.end)}). Keep ${left === 1 ? 'this day' : `these ${left} days`} for standalone personal days or a long weekend.`,
+      `Pourquoi ${left} jour(s) restent libres : le prochain pont férié sans chevauchement nécessite ${nextUnpicked.leave} jours de congé (${fmt(nextUnpicked.start)} – ${fmt(nextUnpicked.end)}). Gardez ces ${left} jour(s) pour des journées isolées ou un week-end prolongé.`,
+      `Warum ${left} Urlaubstag(e) übrig bleiben: Das nächste freie Brückentag-Fenster erfordert ${nextUnpicked.leave} Urlaubstage (${fmt(nextUnpicked.start)} – ${fmt(nextUnpicked.end)}). Nutzen Sie die ${left} Tag(e) flexibel für freie Einzelurlaubstage.`
+    );
   } else {
-    unusedReason = fr
-      ? `Pourquoi ${left} jour(s) restent libres : tous les groupes de jours fériés ouvrés de ${year} sont déjà pontés avec les week-ends adjacents (les autres jours fériés tombent le week-end). Utilisez ces ${left} jour(s) pour une semaine de vacances d’été ou des congés libres.`
-      : `Why ${left} leave day${left === 1 ? ' remains' : 's remain'} unused: every weekday public-holiday cluster in this ${year} calendar has already been bridged across its adjacent weekends (any remaining holidays fall on rest days). Use ${left === 1 ? 'this day' : `these ${left} days`} for standalone summer vacation or personal time.`;
+    unusedReason = tStr(
+      `Why ${left} leave day${left === 1 ? ' remains' : 's remain'} unused: every weekday public-holiday cluster in this ${year} calendar has already been bridged across its adjacent weekends (any remaining holidays fall on rest days). Use ${left === 1 ? 'this day' : `these ${left} days`} for standalone summer vacation or personal time.`,
+      `Pourquoi ${left} jour(s) restent libres : tous les groupes de jours fériés ouvrés de ${year} sont déjà pontés avec les week-ends adjacents (les autres jours fériés tombent le week-end). Utilisez ces ${left} jour(s) pour une semaine de vacances d’été ou des congés libres.`,
+      `Warum ${left} Urlaubstag(e) übrig bleiben: Alle Werktags-Feiertage im Kalender ${year} wurden bereits optimal mit angrenzenden Wochenenden verbunden. Nutzen Sie die restlichen ${left} Tag(e) frei für Ihren Sommerurlaub.`
+    );
   }
 
   return {
@@ -511,7 +613,7 @@ function generateIcsContent(tripList, titlePrefix) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//HolidayMaximizer.com//Annual Leave Planner V13//EN',
+    'PRODID:-//HolidayMaximizer.com//Annual Leave Planner V14//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escIcsText(titlePrefix)}`
@@ -556,39 +658,378 @@ function downloadIcs(icsText, filename) {
 }
 
 function formatHrRequestSummary(plan, cn, year, pattern) {
-  const fr = HM.lang === 'fr';
   const patMeta = getPatternMeta(pattern, HM.lang);
-  const header = fr
-    ? `Demande de congés annuels — ${cn} (${year}) · ${patMeta.workLabel}\nTotal : ${plan.usedLeave} jour(s) posé(s) sur ${plan.budget} (${plan.left} jour(s) restant(s)) → ${plan.totalOff} jours de repos sur ${plan.picks.length} période(s) (${fmtEfficiency(plan.multiplier)}×)`
-    : `Annual Leave Request Summary — ${cn} (${year}) · ${patMeta.workLabel}\nTotal: ${plan.usedLeave} of ${plan.budget} leave days requested (${plan.left} remaining) → ${plan.totalOff} total days off across ${plan.picks.length} break(s) (${fmtEfficiency(plan.multiplier)}×)`;
+  const header = tStr(
+    `Annual Leave Request Summary — ${cn} (${year}) · ${patMeta.workLabel}\nTotal: ${plan.usedLeave} of ${plan.budget} leave days requested (${plan.left} remaining) → ${plan.totalOff} total days off across ${plan.picks.length} break(s) (${fmtEfficiency(plan.multiplier)}×)`,
+    `Demande de congés annuels — ${cn} (${year}) · ${patMeta.workLabel}\nTotal : ${plan.usedLeave} jour(s) posé(s) sur ${plan.budget} (${plan.left} jour(s) restant(s)) → ${plan.totalOff} jours de repos sur ${plan.picks.length} période(s) (${fmtEfficiency(plan.multiplier)}×)`,
+    `Urlaubsantrag-Übersicht — ${cn} (${year}) · ${patMeta.workLabel}\nGesamt: ${plan.usedLeave} von ${plan.budget} Urlaubstagen geplant (${plan.left} übrig) → ${plan.totalOff} freie Tage über ${plan.picks.length} Zeitraum/Zeiträume (${fmtEfficiency(plan.multiplier)}×)`
+  );
   const rows = plan.picks.map((t, i) => {
     const L = t.days.filter(x => x.type === 'work').map(x => fmt(x.date, true)).join(', ');
     const H = [...new Set(t.days.filter(x => x.type === 'holiday').map(x => x.name))].join(' + ');
     const ret = t.returnDate ? fmt(t.returnDate, true) : '';
-    return fr
-      ? `${i + 1}. Du ${fmt(t.start, true)} au ${fmt(t.end, true)} (${t.total} jours de repos, ${t.leave} jour(s) de congé)\n   • Jours ouvrés à poser : ${L}\n   • Jour(s) férié(s) inclus : ${H}\n   • Reprise du travail : ${ret}`
-      : `${i + 1}. ${fmt(t.start, true)} – ${fmt(t.end, true)} (${t.total} days off, ${t.leave} leave day${t.leave === 1 ? '' : 's'})\n   • Workdays to book off: ${L}\n   • Public holidays in window: ${H}\n   • Return to work: ${ret}`;
+    return tStr(
+      `${i + 1}. ${fmt(t.start, true)} – ${fmt(t.end, true)} (${t.total} days off, ${t.leave} leave day${t.leave === 1 ? '' : 's'})\n   • Workdays to book off: ${L}\n   • Public holidays in window: ${H}\n   • Return to work: ${ret}`,
+      `${i + 1}. Du ${fmt(t.start, true)} au ${fmt(t.end, true)} (${t.total} jours de repos, ${t.leave} jour(s) de congé)\n   • Jours ouvrés à poser : ${L}\n   • Jour(s) férié(s) inclus : ${H}\n   • Reprise du travail : ${ret}`,
+      `${i + 1}. ${fmt(t.start, true)} – ${fmt(t.end, true)} (${t.total} Tage frei, ${t.leave} Urlaubstag${t.leave === 1 ? '' : 'e'})\n   • Einzureichende Urlaubstage: ${L}\n   • Enthaltene Feiertage: ${H}\n   • Erster Arbeitstag danach: ${ret}`
+    );
   });
   return `${header}\n\n${rows.join('\n\n')}\n\n${plan.boundaryNote}\n${plan.unusedReason}`;
 }
 
-function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri') {
-  if (!plan || plan.picks.length < 1) return '';
-  const fr = HM.lang === 'fr';
+function formatTeamCheatSheet(plan, cn, year, shareUrl) {
+  const bullets = plan.picks.map(t => {
+    const L = t.days.filter(x => x.type === 'work').map(x => fmt(x.date)).join(', ');
+    return `• ${fmt(t.start, true)} → ${fmt(t.end, true)} (${t.total}d off · book ${t.leave}d: ${L})`;
+  }).join('\n');
+  return tStr(
+    `🗓️ How to turn ${plan.usedLeave} leave days into ${plan.totalOff} days off in ${cn} in ${year} (${fmtEfficiency(plan.multiplier)}× multiplier):\n${bullets}\nInteractive calendar + .ics export: ${shareUrl}`,
+    `🗓️ Comment transformer ${plan.usedLeave} jours de congé en ${plan.totalOff} jours de repos (${cn} ${year} · ${fmtEfficiency(plan.multiplier)}×) :\n${bullets}\nCalendrier interactif + export .ics : ${shareUrl}`,
+    `🗓️ Brückentage ${year} (${cn}): Aus ${plan.usedLeave} Urlaubstagen ${plan.totalOff} freie Tage machen (${fmtEfficiency(plan.multiplier)}× Faktor):\n${bullets}\nInteraktiver Kalender + .ics-Export: ${shareUrl}`
+  );
+}
+
+function downloadCheatSheetPng(plan, cn, year) {
+  if (!plan || !plan.picks.length || typeof document === 'undefined') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 630;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Background gradient
+  const grad = ctx.createLinearGradient(0, 0, 1200, 630);
+  grad.addColorStop(0, '#133326');
+  grad.addColorStop(0.55, '#173c2e');
+  grad.addColorStop(1, '#1e4f3c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1200, 630);
+
+  // Subtle decorative card frame
+  ctx.fillStyle = '#f8fbf9';
+  ctx.beginPath();
+  ctx.roundRect(44, 40, 1112, 550, 26);
+  ctx.fill();
+
+  // Top emerald header band inside card
+  ctx.fillStyle = '#173c2e';
+  ctx.beginPath();
+  ctx.roundRect(44, 40, 1112, 138, [26, 26, 0, 0]);
+  ctx.fill();
+
+  // Brand mark
+  ctx.fillStyle = '#f1783e';
+  ctx.beginPath();
+  ctx.arc(96, 109, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText('✓', 86, 118);
+
+  // Header text
+  ctx.fillStyle = '#a7d7bf';
+  ctx.font = 'bold 17px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText(`${cn.toUpperCase()} · ${year} ANNUAL LEAVE CHEAT-SHEET`, 136, 94);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText(`Turn ${plan.usedLeave} Leave Days into ${plan.totalOff} Days Off (${fmtEfficiency(plan.multiplier)}×)`, 136, 138);
+
+  // Multiplier badge on right
+  ctx.fillStyle = '#f1783e';
+  ctx.beginPath();
+  ctx.roundRect(968, 72, 152, 74, 16);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 30px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${fmtEfficiency(plan.multiplier)}×`, 1044, 112);
+  ctx.font = '600 13px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText('EFFICIENCY', 1044, 133);
+  ctx.textAlign = 'left';
+
+  // Rows of breaks (up to 5)
+  const rows = plan.picks.slice(0, 5);
+  let yPos = 212;
+  rows.forEach((t, idx) => {
+    ctx.fillStyle = idx % 2 === 0 ? '#eef6f1' : '#ffffff';
+    ctx.strokeStyle = '#d3e2d8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(76, yPos - 26, 1048, 60, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Amber pill for leave count
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(92, yPos - 14, 112, 36, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#92400e';
+    ctx.font = 'bold 15px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(`Book ${t.leave}d`, 112, yPos + 9);
+
+    // Emerald pill for total off
+    ctx.fillStyle = '#dcfce7';
+    ctx.beginPath();
+    ctx.roundRect(214, yPos - 14, 116, 36, 8);
+    ctx.fill();
+    ctx.fillStyle = '#166534';
+    ctx.font = 'bold 15px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(`→ ${t.total}d off`, 230, yPos + 9);
+
+    // Dates & exact days to book
+    ctx.fillStyle = '#173c2e';
+    ctx.font = 'bold 18px system-ui, -apple-system, Segoe UI, sans-serif';
+    const rangeTxt = `${fmt(t.start, true)} – ${fmt(t.end, true)}`;
+    ctx.fillText(rangeTxt, 346, yPos + 9);
+
+    const bookDates = t.days.filter(x => x.type === 'work').map(x => fmt(x.date)).join(', ');
+    const trimmedBook = bookDates.length > 48 ? bookDates.slice(0, 45) + '…' : bookDates;
+    ctx.fillStyle = '#4a5d52';
+    ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(`Request: ${trimmedBook}`, 700, yPos + 9);
+
+    yPos += 68;
+  });
+
+  // Footer watermark & legend
+  ctx.fillStyle = '#52665b';
+  ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText(`${plan.left} allowance day(s) still free for personal/summer use · ${plan.totalHol} weekday public holidays bridged`, 76, 560);
+
+  ctx.fillStyle = '#173c2e';
+  ctx.font = 'bold 17px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('holidaymaximizer.com', 1124, 560);
+  ctx.textAlign = 'left';
+
+  canvas.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `holidaymaximizer-${cn.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${year}-cheatsheet.png`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 250);
+  }, 'image/png');
+}
+
+function getSmartPresets(code, year, baseHolidayList) {
+  const cc = baseCode(code);
+  const baseDates = new Set(baseHolidayList.map(h => h.date));
+  const presets = [];
+
+  const dec24 = `${year}-12-24`;
+  if (!baseDates.has(dec24)) {
+    presets.push({
+      iso: dec24,
+      label: tStr('🎄 Dec 24 Free (Christmas Eve)', '🎄 24 déc. offert (Veille de Noël)', '🎄 24. Dez. frei (Heiligabend)')
+    });
+  }
+  const dec31 = `${year}-12-31`;
+  if (!baseDates.has(dec31)) {
+    presets.push({
+      iso: dec31,
+      label: tStr("🥂 Dec 31 Free (New Year's Eve)", '🥂 31 déc. offert (Saint-Sylvestre)', '🥂 31. Dez. frei (Silvester)')
+    });
+  }
+
+  // Country-specific employer closures
+  if (cc === 'DK') {
+    const jun5 = `${year}-06-05`;
+    if (!baseDates.has(jun5)) {
+      presets.push({
+        iso: jun5,
+        label: tStr('🇩🇰 5 Jun Free (Grundlovsdag)', '🇩🇰 5 juin offert (Grundlovsdag)', '🇩🇰 5. Juni frei (Grundlovsdag)')
+      });
+    }
+  }
+  if (cc === 'US') {
+    // Friday after Thanksgiving (4th Thursday of November + 1 day)
+    const nov1 = makeDate(year, 10, 1);
+    const thuOffset = (4 - nov1.getDay() + 7) % 7;
+    const blackFri = iso(makeDate(year, 10, 1 + thuOffset + 21 + 1));
+    if (!baseDates.has(blackFri)) {
+      presets.push({
+        iso: blackFri,
+        label: tStr('🦃 Black Friday Free (Day after Thanksgiving)', '🦃 Black Friday offert', '🦃 Black Friday frei')
+      });
+    }
+  }
+
+  // Bridge Friday after Ascension Thursday (if a Thursday holiday in May exists and Friday is working)
+  const mayThuHol = baseHolidayList.find(h => {
+    if (!h.date.startsWith(`${year}-05-`)) return false;
+    return parseIso(h.date).getDay() === 4;
+  });
+  if (mayThuHol) {
+    const friAfter = iso(addDays(parseIso(mayThuHol.date), 1));
+    if (!baseDates.has(friAfter)) {
+      presets.push({
+        iso: friAfter,
+        label: tStr('🌉 Bridge Friday after Ascension Free', '🌉 Vendredi du pont de l’Ascension offert', '🌉 Brückentag nach Christi Himmelfahrt frei')
+      });
+    }
+  }
+
+  return presets;
+}
+
+function renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) {
+  const hmap = new Map(baseHolidayList.map(h => [h.date, h.name]));
+  const bookedSet = new Set();
+  const inPlanSet = new Set();
+  if (plan && plan.picks) {
+    for (const p of plan.picks) {
+      for (const d of p.days) {
+        const k = iso(d.date);
+        inPlanSet.add(k);
+        if (d.type === 'work') bookedSet.add(k);
+      }
+    }
+  }
+
+  const weekdayHeaders = HM.lang === 'fr'
+    ? ['L', 'M', 'M', 'J', 'V', 'S', 'D']
+    : HM.lang === 'de'
+      ? ['M', 'D', 'M', 'D', 'F', 'S', 'S']
+      : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  const presets = getSmartPresets(code, year, baseHolidayList);
+  const customCount = HM.extraFreeDays.size + HM.blackoutDays.size;
+
+  const monthsHtml = [];
+  for (let m = 0; m < 12; m++) {
+    const first = makeDate(year, m, 1);
+    const monthName = new Intl.DateTimeFormat(localeTag(HM.lang), { month: 'short' }).format(first);
+    const startOffset = (first.getDay() + 6) % 7; // Monday = 0
+    const daysInMonth = makeDate(year, m + 1, 0).getDate();
+    const cells = [];
+    for (let s = 0; s < startOffset; s++) {
+      cells.push('<span class="mc-empty"></span>');
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const cur = makeDate(year, m, d);
+      const k = iso(cur);
+      const isExtraFree = HM.extraFreeDays.has(k);
+      const isBlackout = HM.blackoutDays.has(k);
+      const isHol = hmap.has(k);
+      const isBooked = bookedSet.has(k);
+      const isRest = isWeekend(cur, pattern);
+      const inPlan = inPlanSet.has(k);
+
+      let cls = 'mc-day';
+      let tip = fmt(cur, true);
+      if (isBlackout) {
+        cls += ' mc-blackout';
+        tip += ' · ' + tStr('Blackout day (no leave)', 'Jour bloqué (congé impossible)', 'Urlaubssperre');
+      } else if (isExtraFree) {
+        cls += ' mc-hol mc-custom-free';
+        tip += ' · ' + tStr('Extra company free day', 'Jour offert entreprise', 'Freier Firmen-/Brückentag');
+      } else if (isHol && !isRest) {
+        cls += ' mc-hol';
+        tip += ` · ${hmap.get(k)}`;
+      } else if (isBooked) {
+        cls += ' mc-leave';
+        tip += ' · ' + tStr('Booked annual leave day', 'Jour de congé posé', 'Geplanter Urlaubstag');
+      } else if (isRest && inPlan) {
+        cls += ' mc-rest-trip';
+        tip += ' · ' + tStr('Rest day inside break', 'Repos inclus dans le pont', 'Ruhetag im Urlaubsfenster');
+      } else if (isRest) {
+        cls += ' mc-rest';
+        if (isHol) tip += ` · ${hmap.get(k)}`;
+      }
+
+      cells.push(`<button type="button" class="${cls}" data-mc-iso="${k}" title="${tip.replace(/"/g, '&quot;')}" aria-label="${tip.replace(/"/g, '&quot;')}">${d}</button>`);
+    }
+    monthsHtml.push(`<div class="mc-month"><div class="mc-month-title">${monthName} ${year}</div><div class="mc-weekdays">${weekdayHeaders.map(w => `<span>${w}</span>`).join('')}</div><div class="mc-days">${cells.join('')}</div></div>`);
+  }
+
+  return `<div class="mini-cal-wrap" id="miniCalendarBox">
+    <div class="mini-cal-head">
+      <div>
+        <h5>🗓️ ${tStr(`${year} Visual Leave & Holiday Map`, `Carte visuelle des congés et ponts ${year}`, `Visueller Brückentage- & Urlaubskalender ${year}`)}</h5>
+        <p>${tStr(
+          'Click any date to cycle: Normal → Extra Free Company Day (★) → Blackout Day (✕), or toggle common employer closures below.',
+          'Cliquez sur une date pour basculer : Normal → Jour offert employeur/RTT (★) → Jour bloqué (✕).',
+          'Klicken Sie auf ein Datum: Normal → Freier Firmentag (★) → Urlaubssperre (✕) – Neuberechnung sofort.'
+        )}</p>
+      </div>
+      ${customCount > 0 ? `<button type="button" class="chip-btn" data-action="reset-custom-days">↺ ${tStr(`Reset custom days (${customCount})`, `Réinitialiser (${customCount})`, `Zurücksetzen (${customCount})`)}</button>` : ''}
+    </div>
+    ${presets.length ? `<div class="preset-toggles" role="group" aria-label="${tStr('Common employer closure toggles', 'Jours offerts fréquents', 'Häufige freie Firmentage')}">
+      ${presets.map(p => {
+        const active = HM.extraFreeDays.has(p.iso);
+        return `<button type="button" class="preset-chip ${active ? 'active' : ''}" data-action="toggle-preset-free" data-iso="${p.iso}" aria-pressed="${active}">${p.label}</button>`;
+      }).join('')}
+    </div>` : ''}
+    <div class="mc-legend">
+      <span><i class="mc-dot mc-leave"></i> ${tStr('Booked Leave (Amber)', 'Congé posé (Ambre)', 'Urlaubstag (Gold)')}</span>
+      <span><i class="mc-dot mc-hol"></i> ${tStr('Public / Company Holiday (Emerald)', 'Jour férié / offert (Vert)', 'Feiertag / Firmentag (Grün)')}</span>
+      <span><i class="mc-dot mc-rest-trip"></i> ${tStr('Bridged Rest Days (Slate)', 'Week-ends pontés (Bleu-gris)', 'Verbundene Wochenenden (Blau)')}</span>
+      <span><i class="mc-dot mc-blackout"></i> ${tStr('Blackout Day', 'Jour bloqué', 'Urlaubssperre')}</span>
+    </div>
+    <div class="mc-grid">${monthsHtml.join('')}</div>
+  </div>`;
+}
+
+function renderSeasonalUrgencyBanner(trips, plan, cn, year) {
+  const nowYear = new Date().getFullYear();
+  const firstBridge = (plan && plan.picks && plan.picks[0]) || (trips && trips[0]);
+  const showDec2026Switch = nowYear === 2026 && Number(year) === 2027;
+  const show2027Switch = nowYear === 2026 && Number(year) === 2026;
+
+  if (!firstBridge && !showDec2026Switch && !show2027Switch) return '';
+
+  const bridgeLead = firstBridge
+    ? tStr(
+      `<strong>First High-Multiplier ${year} Bridge in ${cn}:</strong> <span>${fmt(firstBridge.start, true)} → ${fmt(firstBridge.end, true)}</span> — book just <strong>${firstBridge.leave} workday${firstBridge.leave === 1 ? '' : 's'}</strong> for <strong>${firstBridge.total} consecutive days off (${fmtEfficiency(firstBridge.efficiency)}×)</strong>.`,
+      `<strong>Premier pont ${year} à fort levier (${cn}) :</strong> <span>du ${fmt(firstBridge.start, true)} au ${fmt(firstBridge.end, true)}</span> — posez seulement <strong>${firstBridge.leave} jour${firstBridge.leave === 1 ? '' : 's'}</strong> pour <strong>${firstBridge.total} jours de repos (${fmtEfficiency(firstBridge.efficiency)}×)</strong>.`,
+      `<strong>Erster Top-Brückentag ${year} (${cn}):</strong> <span>${fmt(firstBridge.start, true)} → ${fmt(firstBridge.end, true)}</span> — nur <strong>${firstBridge.leave} Urlaubstag${firstBridge.leave === 1 ? '' : 'e'}</strong> für <strong>${firstBridge.total} freie Tage am Stück (${fmtEfficiency(firstBridge.efficiency)}×)</strong>.`
+    )
+    : '';
+
+  const switchBtn = showDec2026Switch
+    ? `<button type="button" class="chip-btn" data-action="switch-year" data-year="2026">🎄 ${tStr('Remaining Dec 2026 bridges →', 'Ponts de Noël déc. 2026 →', 'Resturlaub Dez. 2026 prüfen →')}</button>`
+    : show2027Switch
+      ? `<button type="button" class="chip-btn primary" data-action="switch-year" data-year="2027">🚀 ${tStr('Switch to Peak 2027 Planner →', 'Passer aux Ponts 2027 →', 'Zu den Brückentagen 2027 →')}</button>`
+      : '';
+
+  return `<div class="seasonal-urgency-banner" id="seasonalBanner">
+    <div class="seasonal-banner-text">⚡ ${bridgeLead}</div>
+    ${switchBtn ? `<div class="seasonal-banner-cta">${switchBtn}</div>` : ''}
+  </div>`;
+}
+
+function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri', baseHolidayList = [], code = 'DK') {
+  if (!plan || plan.picks.length < 1) {
+    if (HM.extraFreeDays.size || HM.blackoutDays.size) {
+      return renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code);
+    }
+    return '';
+  }
   const patMeta = getPatternMeta(pattern, HM.lang);
   const hrText = formatHrRequestSummary(plan, cn, year, pattern);
   const firstBreak = plan.picks[0];
-  const refUrl = REFERRAL_CONFIG.buildUrl(cn, iso(firstBreak.start), iso(firstBreak.end));
-  return `<aside class="annual-plan-card" id="annualPlanSection" aria-label="${fr ? 'Plan annuel combiné sans chevauchement' : 'Combined non-overlapping annual leave schedule'}">
+  const refUrl = REFERRAL_CONFIG.buildUrl(cn, iso(firstBreak.start), iso(firstBreak.end), code);
+  const miniCalHtml = baseHolidayList.length ? renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) : '';
+
+  return `<aside class="annual-plan-card" id="annualPlanSection" aria-label="${tStr('Combined non-overlapping annual leave schedule', 'Plan annuel combiné sans chevauchement', 'Kombinierter Jahresurlaubsplan ohne Überschneidung')}">
     <div class="annual-plan-top">
       <div>
-        <span class="eyebrow">✦ ${fr ? 'Mode 1 · Plan annuel combiné (sans chevauchement)' : 'Mode 1 · Combined full-year schedule (non-overlapping)'}</span>
-        <h4>${plan.totalOff} ${fr ? 'jours de repos au total avec' : 'total days off using'} ${plan.usedLeave} ${fr ? 'jours posés sur' : 'of'} ${plan.budget} (${plan.picks.length} ${fr ? 'période(s)' : `break${plan.picks.length === 1 ? '' : 's'}`})</h4>
-        <p class="annual-plan-sub"><strong>${plan.left} ${fr ? 'jour(s) de congé non utilisé(s)' : `leave day${plan.left === 1 ? '' : 's'} unused`}</strong> · ${plan.totalHol} ${fr ? 'jours fériés ouvrés économisés' : 'workday-saving public holidays'} · ${plan.totalWeekend} ${patMeta.restShort}</p>
+        <span class="eyebrow">✦ ${tStr('Mode 1 · Combined full-year schedule (non-overlapping)', 'Mode 1 · Plan annuel combiné (sans chevauchement)', 'Modus 1 · Kombinierter Jahresplan (überschneidungsfrei)')}</span>
+        <h4>${plan.totalOff} ${tStr('total days off using', 'jours de repos au total avec', 'freie Tage insgesamt mit')} ${plan.usedLeave} ${tStr('of', 'jours posés sur', 'von')} ${plan.budget} (${plan.picks.length} ${tStr(`break${plan.picks.length === 1 ? '' : 's'}`, 'période(s)', 'Urlaubsfenster')})</h4>
+        <p class="annual-plan-sub"><strong>${plan.left} ${tStr(`leave day${plan.left === 1 ? '' : 's'} unused`, 'jour(s) de congé non utilisé(s)', 'Urlaubstag(e) frei verfügbar')}</strong> · ${plan.totalHol} ${tStr('workday-saving public holidays', 'jours fériés ouvrés économisés', 'genutzte Werktags-Feiertage')} · ${plan.totalWeekend} ${patMeta.restShort}</p>
       </div>
       <div class="score">
         <strong>${fmtEfficiency(plan.multiplier)}×</strong>
-        <span>${fr ? 'multiplicateur annuel' : 'combined multiplier'}</span>
+        <span>${tStr('combined multiplier', 'multiplicateur annuel', 'Jahres-Faktor')}</span>
       </div>
     </div>
     <ul class="annual-plan-list">
@@ -596,63 +1037,69 @@ function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri') {
         const L = t.days.filter(x => x.type === 'work');
         const hn = [...new Set(t.days.filter(x => x.type === 'holiday').map(x => x.name))].join(' + ');
         const ret = t.returnDate ? fmt(t.returnDate, true) : '';
-        return `<li><strong>${fmt(t.start, true)} → ${fmt(t.end, true)}</strong> (${t.total} ${fr ? 'jours de repos' : 'days off'}, ${t.leave} ${fr ? 'congé(s)' : `leave day${t.leave === 1 ? '' : 's'}`} · ${ hn })<br/><span><strong>${fr ? 'Jours à poser :' : 'Book:'}</strong> ${L.map(x => fmt(x.date, true)).join('; ')}${ret ? ` · <strong>${fr ? 'Reprise :' : 'Return:'}</strong> ${ret}` : ''}</span></li>`;
+        return `<li><strong>${fmt(t.start, true)} → ${fmt(t.end, true)}</strong> (${t.total} ${tStr('days off', 'jours de repos', 'Tage frei')}, ${t.leave} ${tStr(`leave day${t.leave === 1 ? '' : 's'}`, 'congé(s)', 'Urlaubstag(e)')} · ${hn})<br/><span><strong>${tStr('Book:', 'Jours à poser :', 'Einreichen:')}</strong> ${L.map(x => fmt(x.date, true)).join('; ')}${ret ? ` · <strong>${tStr('Return:', 'Reprise :', 'Rückkehr:')}</strong> ${ret}` : ''}</span></li>`;
       }).join('')}
     </ul>
+    ${miniCalHtml}
     <div class="plan-meta-notes">
-      <p class="plan-note-item"><strong>${fr ? 'Solde restant :' : 'Unused allowance:'}</strong> ${plan.unusedReason}</p>
+      <p class="plan-note-item"><strong>${tStr('Unused allowance:', 'Solde restant :', 'Resturlaub:')}</strong> ${plan.unusedReason}</p>
       <p class="plan-note-item">${plan.boundaryNote}</p>
     </div>
     <div class="trip-actions">
-      <button type="button" class="chip-btn primary" data-action="export-plan-ics">📅 ${fr ? 'Exporter le calendrier annuel (.ics)' : 'Export full-year calendar (.ics)'}</button>
-      <button type="button" class="chip-btn" data-action="copy-plan">📋 ${fr ? 'Copier la demande RH' : 'Copy employer leave request'}</button>
-      <button type="button" class="chip-btn" data-action="copy-share-url">🔗 ${fr ? 'Copier le lien de ce plan' : 'Copy shareable plan link'}</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${fr ? 'Comparer les vols pour ces dates (lien partenaire test)' : 'Check flights for these dates (disclosed referral test)'}</a>
+      <button type="button" class="chip-btn primary" data-action="export-plan-ics">📅 ${tStr('Export full-year calendar (.ics)', 'Exporter le calendrier annuel (.ics)', 'Jahreskalender exportieren (.ics)')}</button>
+      <button type="button" class="chip-btn" data-action="copy-plan">📋 ${tStr('Copy employer leave request', 'Copier la demande RH', 'Urlaubsantrag kopieren')}</button>
+      <button type="button" class="chip-btn" data-action="copy-team-sheet">💬 ${tStr('Copy Slack / Team cheat-sheet', 'Copier le mémo équipe (Slack/Teams)', 'Team-Spickzettel kopieren (Slack/Teams)')}</button>
+      <button type="button" class="chip-btn" data-action="download-png-card">🖼️ ${tStr(`Download ${year} PNG card`, `Télécharger l’image ${year} (PNG)`, `${year} Spickzettel als PNG`)}</button>
+      <button type="button" class="chip-btn" data-action="copy-share-url">🔗 ${tStr('Copy shareable plan link', 'Copier le lien du plan', 'Plan-Link kopieren')}</button>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Check flights for these dates (disclosed travel link)', 'Comparer les vols pour ces dates (lien voyage déclaré)', 'Flüge für diesen Zeitraum prüfen (Reiselink)')}</a>
     </div>
     <details class="hr-summary-box">
-      <summary>${fr ? 'Afficher / copier le texte complet pour votre employeur ou RH' : 'Preview / copy formatted employer leave-request text'}</summary>
+      <summary>${tStr('Preview / copy formatted employer leave-request text', 'Afficher / copier le texte complet pour votre employeur ou RH', 'Formatierte Urlaubsantrag-Vorschau anzeigen')}</summary>
       <pre class="hr-summary-pre">${hrText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
     </details>
   </aside>`;
 }
 
-function render(t, idx, pattern = 'mon-fri', cn = '') {
+function render(t, idx, pattern = 'mon-fri', cn = '', code = '') {
   const L = t.days.filter(x => x.type === 'work');
   const hn = [...new Set(t.days.filter(x => x.type === 'holiday').map(x => x.name))];
   const restHn = [...new Set(t.days.filter(x => x.onRestDay).map(x => x.name))];
   const crossYear = t.start.getFullYear() !== t.end.getFullYear();
-  const fr = HM.lang === 'fr';
   const patMeta = getPatternMeta(pattern, HM.lang);
-  const yearSplit = Object.entries(t.leaveByYear || {}).map(([y, c]) => `${c} ${fr ? 'en' : 'in'} ${y}`).join(' + ');
+  const yearSplit = Object.entries(t.leaveByYear || {}).map(([y, c]) => `${c} ${tStr('in', 'en', 'in')} ${y}`).join(' + ');
   const boundary = (t.crossesPrev || t.crossesNext || Object.keys(t.leaveByYear || {}).length > 1)
-    ? (fr ? `Frontière d’exercice : ${yearSplit}` : `Leave-year split: ${yearSplit}`)
+    ? `${tStr('Leave-year split:', 'Frontière d’exercice :', 'Urlaubsjahr-Aufteilung:')} ${yearSplit}`
     : '';
-  const holidayLabel = hn.length <= 3 ? hn.join(' + ') : hn.slice(0, 2).join(' + ') + ` + ${hn.length - 2} ${fr ? 'autre' + (hn.length - 2 > 1 ? 's' : '') : 'more'}`;
-  const refUrl = REFERRAL_CONFIG.buildUrl(cn || 'Destination', iso(t.start), iso(t.end));
+  const holidayLabel = hn.length <= 3 ? hn.join(' + ') : hn.slice(0, 2).join(' + ') + ` + ${hn.length - 2} ${tStr('more', 'autre(s)', 'weitere')}`;
+  const refUrl = REFERRAL_CONFIG.buildUrl(cn || 'Destination', iso(t.start), iso(t.end), code);
   return `<article class="trip-card" data-trip-idx="${idx}">
     <div class="trip-top">
       <div>
-        <div class="trip-title">${t.total} ${fr ? 'jours de repos avec' : 'days off using'} ${t.leave} ${fr ? 'jour(s) de congé' : 'leave day' + (t.leave === 1 ? '' : 's')}</div>
+        <div class="trip-title">${t.total} ${tStr('days off using', 'jours de repos avec', 'freie Tage mit')} ${t.leave} ${tStr('leave day' + (t.leave === 1 ? '' : 's'), 'jour(s) de congé', 'Urlaubstag' + (t.leave === 1 ? '' : 'en'))}</div>
         <div class="trip-sub">${fmt(t.start, true)} → ${fmt(t.end, true)}${holidayLabel ? ' · ' + holidayLabel : ''}</div>
       </div>
       <div class="score">
         <strong>${fmtEfficiency(t.efficiency)}×</strong>
-        <span>${fr ? 'multiplicateur' : 'days-off multiplier'}</span>
+        <span>${tStr('days-off multiplier', 'multiplicateur', 'Effizienz-Faktor')}</span>
       </div>
     </div>
     <div class="trip-metrics">
-      <span class="pill orange">${fr ? 'Poser' : 'Book'} ${L.length}</span>
-      <span class="pill green">${t.hol} ${fr ? 'jour(s) férié(s) ouvré(s)' : `workday public holiday${t.hol === 1 ? '' : 's'}`}</span>
+      <span class="pill orange">${tStr('Book', 'Poser', 'Urlaub')} ${L.length}</span>
+      <span class="pill green">${t.hol} ${tStr(`workday public holiday${t.hol === 1 ? '' : 's'}`, 'jour(s) férié(s) ouvré(s)', `Werktags-Feiertag${t.hol === 1 ? '' : 'e'}`)}</span>
       <span class="pill">${t.weekend} ${patMeta.restShort}</span>
       ${boundary ? `<span class="pill">${boundary}</span>` : ''}
     </div>
-    <p class="book-dates"><strong>${fr ? 'Jours ouvrés à poser :' : 'Book these workdays:'}</strong> ${L.map(x => fmt(x.date, true)).join('; ')}${t.returnDate ? ` · <strong>${fr ? 'Reprise :' : 'Return to work:'}</strong> ${fmt(t.returnDate, true)}` : ''}</p>
-    ${restHn.length ? `<p class="rest-holiday-note"><small>${fr ? `Note : ${restHn.join(', ')} tombe sur un jour de repos habituel (${patMeta.restShort}) et n’est pas compté comme jour ouvré économisé.` : `Note: ${restHn.join(', ')} falls on a scheduled rest day (${patMeta.restShort}) and is not counted as a saved workday unless a replacement day applies.`}</small></p>` : ''}
-    <div class="trip-days">${t.days.map(x => `<div class="date-chip ${x.type === 'work' ? 'leave' : x.type}" title="${x.name || ''}"><small>${fmt(x.date).split(' ')[0]}</small><b>${x.date.getDate()}</b><small>${x.date.toLocaleString(fr ? 'fr-FR' : 'en-GB', { month: 'short' })}</small>${crossYear ? `<small class="chip-year">${x.date.getFullYear()}</small>` : ''}</div>`).join('')}</div>
+    <p class="book-dates"><strong>${tStr('Book these workdays:', 'Jours ouvrés à poser :', 'Diese Arbeitstage einreichen:')}</strong> ${L.map(x => fmt(x.date, true)).join('; ')}${t.returnDate ? ` · <strong>${tStr('Return to work:', 'Reprise :', 'Erster Arbeitstag:')}</strong> ${fmt(t.returnDate, true)}` : ''}</p>
+    ${restHn.length ? `<p class="rest-holiday-note"><small>${tStr(
+      `Note: ${restHn.join(', ')} falls on a scheduled rest day (${patMeta.restShort}) and is not counted as a saved workday unless a replacement day applies.`,
+      `Note : ${restHn.join(', ')} tombe sur un jour de repos habituel (${patMeta.restShort}) et n’est pas compté comme jour ouvré économisé.`,
+      `Hinweis: ${restHn.join(', ')} fällt auf einen regulären Ruhetag (${patMeta.restShort}) und zählt nicht als eingesparter Arbeitstag.`
+    )}</small></p>` : ''}
+    <div class="trip-days">${t.days.map(x => `<div class="date-chip ${x.type === 'work' ? 'leave' : x.type}" title="${(x.name || '').replace(/"/g, '&quot;')}"><small>${fmt(x.date).split(' ')[0]}</small><b>${x.date.getDate()}</b><small>${fmtMonthShort(x.date)}</small>${crossYear ? `<small class="chip-year">${x.date.getFullYear()}</small>` : ''}</div>`).join('')}</div>
     <div class="trip-actions">
-      <button type="button" class="chip-btn" data-action="export-ics" data-idx="${idx}">📅 ${fr ? 'Ajouter au calendrier (.ics)' : 'Add to calendar (.ics)'}</button>
-      <button type="button" class="chip-btn" data-action="copy-trip" data-idx="${idx}">📋 ${fr ? 'Copier pour les RH' : 'Copy dates for HR'}</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${fr ? 'Vols pour ces dates (lien test)' : 'Flights for these dates (referral test)'}</a>
+      <button type="button" class="chip-btn" data-action="export-ics" data-idx="${idx}">📅 ${tStr('Add to calendar (.ics)', 'Ajouter au calendrier (.ics)', 'Zum Kalender (.ics)')}</button>
+      <button type="button" class="chip-btn" data-action="copy-trip" data-idx="${idx}">📋 ${tStr('Copy dates for HR', 'Copier pour les RH', 'Daten für HR kopieren')}</button>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for these dates (travel link)', 'Vols pour ces dates (lien voyage)', 'Flüge prüfen (Reiselink)')}</a>
     </div>
   </article>`;
 }
@@ -665,7 +1112,6 @@ async function updateRegions() {
   const year = +($('#year')?.value || new Date().getFullYear());
   const local = Object.values(HM.data.locales).filter(x => x.code.startsWith(cc + '-')).map(x => ({ code: x.code, name: x.label.replace(/^.*?—\s*/, ''), local: true }));
   const opts = [...local];
-  // Only call external API if no local subdivisions exist or to supplement
   const api = await apiHolidays(cc, year);
   const used = new Set(api.flatMap(h => h.subdivisionCodes || []));
   for (const x of names) {
@@ -673,7 +1119,7 @@ async function updateRegions() {
   }
   opts.sort((a, b) => a.name.localeCompare(b.name));
   const prev = new URLSearchParams(location.search).get('region') || '';
-  r.innerHTML = `<option value="">${HM.lang === 'fr' ? 'National / toutes les régions' : 'National / all regions'}</option>` + opts.map(x => `<option value="${x.code}">${x.name}</option>`).join('');
+  r.innerHTML = `<option value="">${tStr('National / all regions', 'National / toutes les régions', 'National / alle Regionen')}</option>` + opts.map(x => `<option value="${x.code}">${x.name}</option>`).join('');
   r.disabled = !opts.length;
   if (prev && [...r.options].some(o => o.value === prev)) r.value = prev;
 }
@@ -681,19 +1127,36 @@ async function updateRegions() {
 function ensureWorkPatternField() {
   const form = $('#plannerForm');
   if (!form || $('#workPattern')) return;
-  const fr = HM.lang === 'fr';
   const tripRangeField = $('#tripRange')?.closest('.field');
   if (!tripRangeField) return;
   const div = document.createElement('div');
   div.className = 'field';
-  div.innerHTML = `<label for="workPattern">${fr ? 'Rythme de travail' : 'Workweek pattern'}</label>
+  div.innerHTML = `<label for="workPattern">${tStr('Workweek pattern', 'Rythme de travail', 'Arbeitswoche')}</label>
     <select id="workPattern">
-      <option value="mon-fri" selected>${fr ? 'Lun–Ven (week-end Sam–Dim)' : 'Mon–Fri (Sat–Sun weekend)'}</option>
-      <option value="mon-thu">${fr ? 'Semaine de 4 jours Lun–Jeu (Ven–Dim off)' : '4-day week Mon–Thu (Fri–Sun off)'}</option>
-      <option value="sun-thu">${fr ? 'Dim–Jeu (week-end Ven–Sam)' : 'Sun–Thu (Fri–Sat weekend)'}</option>
-      <option value="tue-sat">${fr ? 'Mar–Sam (repos Dim–Lun)' : 'Tue–Sat (Sun–Mon off)'}</option>
+      <option value="mon-fri" selected>${tStr('Mon–Fri (Sat–Sun weekend)', 'Lun–Ven (week-end Sam–Dim)', 'Mo–Fr (Sa–So frei)')}</option>
+      <option value="mon-thu">${tStr('4-day week Mon–Thu (Fri–Sun off)', 'Semaine de 4 jours Lun–Jeu (Ven–Dim off)', '4-Tage-Woche Mo–Do (Fr–So frei)')}</option>
+      <option value="sun-thu">${tStr('Sun–Thu (Fri–Sat weekend)', 'Dim–Jeu (week-end Ven–Sam)', 'So–Do (Fr–Sa frei)')}</option>
+      <option value="tue-sat">${tStr('Tue–Sat (Sun–Mon off)', 'Mar–Sam (repos Dim–Lun)', 'Di–Sa (So–Mo frei)')}</option>
     </select>`;
   tripRangeField.after(div);
+}
+
+function hydrateCustomDaysFromUrl(year) {
+  HM.extraFreeDays.clear();
+  HM.blackoutDays.clear();
+  try {
+    const p = new URLSearchParams(location.search);
+    const freeParam = p.get('free') || '';
+    const blackParam = p.get('blackout') || '';
+    const parseList = (raw, set) => {
+      raw.split(',').map(s => s.trim()).filter(Boolean).forEach(tok => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(tok)) set.add(tok);
+        else if (/^\d{2}-\d{2}$/.test(tok)) set.add(`${year}-${tok}`);
+      });
+    };
+    parseList(freeParam, HM.extraFreeDays);
+    parseList(blackParam, HM.blackoutDays);
+  } catch (_) {}
 }
 
 async function populate() {
@@ -701,13 +1164,13 @@ async function populate() {
   if (!loc) return;
   ensureWorkPatternField();
   const p = new URLSearchParams(location.search);
-  const current = p.get('country') || loc.dataset.default || 'DK';
+  const current = p.get('country') || loc.dataset.default || (HM.lang === 'de' ? 'DE' : HM.lang === 'fr' ? 'FR' : 'DK');
   let displayNames;
   try {
-    displayNames = new Intl.DisplayNames([HM.lang === 'fr' ? 'fr' : 'en'], { type: 'region' });
+    displayNames = new Intl.DisplayNames([HM.lang === 'fr' ? 'fr' : HM.lang === 'de' ? 'de' : 'en'], { type: 'region' });
   } catch (_) {}
   const entries = HM.countries.map(x => ({ code: x.code, label: (displayNames && displayNames.of(x.code)) || x.name }));
-  entries.sort((a, b) => a.label.localeCompare(b.label, HM.lang === 'fr' ? 'fr' : 'en'));
+  entries.sort((a, b) => a.label.localeCompare(b.label, HM.lang === 'fr' ? 'fr' : HM.lang === 'de' ? 'de' : 'en'));
   loc.innerHTML = entries.map(e => `<option value="${e.code}">${HM.lang === 'en' && e.code === 'GB' ? 'UK' : e.label}</option>`).join('');
   loc.value = baseCode(current);
   if (!loc.value) loc.value = 'DK';
@@ -722,6 +1185,7 @@ async function populate() {
   const savedPattern = p.get('pattern');
   if (savedPattern && $('#workPattern') && [...$('#workPattern').options].some(o => o.value === savedPattern)) $('#workPattern').value = savedPattern;
   $('#leave').value = p.get('leave') || 20;
+  hydrateCustomDaysFromUrl(+y.value);
   await updateRegions();
   const regionParam = p.get('region') || (current.includes('-') ? current : '');
   if (regionParam && $('#region') && [...$('#region').options].some(o => o.value === regionParam)) {
@@ -756,7 +1220,6 @@ async function run() {
     const max = range[1] || 30;
     const pattern = getWorkPattern();
     const patMeta = getPatternMeta(pattern, HM.lang);
-    const fr = HM.lang === 'fr';
 
     const [previous, current, next] = await Promise.all([
       holidayList(code, region, year - 1),
@@ -765,58 +1228,95 @@ async function run() {
     ]);
     const seen = new Map();
     [...previous.items, ...current.items, ...next.items].forEach(h => seen.set(h.date, h));
+    const baseYearHolidays = current.items;
+    HM.lastHolidays = baseYearHolidays;
+
+    // Merge user's custom Extra Free Company Days into active holiday map for calculation
+    const extraFreeLabel = tStr('Company / Custom Free Day', 'Jour offert entreprise', 'Freier Firmentag');
+    for (const fIso of HM.extraFreeDays) {
+      if (!seen.has(fIso)) {
+        seen.set(fIso, { date: fIso, name: extraFreeLabel });
+      }
+    }
     const hs = [...seen.values()];
+
     const meta = HM.data.locales[current.localKey || code];
     const note = $('#countryNote');
     if (note) {
       note.innerHTML =
         (meta ? `<strong>${meta.label}:</strong> ${meta.note} ` : '') +
-        (region ? `${fr ? 'Calendrier régional sélectionné.' : 'Regional calendar selected.'} ` : '') +
+        (region ? `${tStr('Regional calendar selected.', 'Calendrier régional sélectionné.', 'Regionaler Kalender ausgewählt.')} ` : '') +
         `<strong>${patMeta.workLabel}:</strong> ${patMeta.assumption} ` +
         (note.dataset.note || '');
     }
 
-    // Update legend to match selected workweek pattern
     const legendSpans = document.querySelectorAll('.legend span');
     if (legendSpans.length >= 3) {
-      legendSpans[0].textContent = fr ? 'Jours de congé à poser' : 'Leave days to book';
-      legendSpans[1].textContent = fr ? 'Jours fériés ouvrés' : 'Workday public holidays';
+      legendSpans[0].textContent = tStr('Leave days to book', 'Jours de congé à poser', 'Einzureichende Urlaubstage');
+      legendSpans[1].textContent = tStr('Workday public holidays', 'Jours fériés ouvrés', 'Werktags-Feiertage');
       legendSpans[2].textContent = patMeta.restLabel;
     }
 
     const now = new Date();
     const today = makeDate(now.getFullYear(), now.getMonth(), now.getDate());
     const earliest = year === today.getFullYear() ? today : null;
-    const trips = current.items.length ? optimize(hs, year, budget, min, max, earliest, pattern) : [];
+    const blackoutArg = HM.blackoutDays.size ? HM.blackoutDays : null;
+    const hasHols = current.items.length > 0 || HM.extraFreeDays.size > 0;
+    const trips = hasHols ? optimize(hs, year, budget, min, max, earliest, pattern, blackoutArg) : [];
     HM.lastTrips = trips;
-    HM.lastPlan = current.items.length ? buildAnnualPlan(hs, year, budget, earliest, pattern) : null;
+    HM.lastPlan = hasHols ? buildAnnualPlan(hs, year, budget, earliest, pattern, blackoutArg) : null;
 
     const cn = $('#locale').selectedOptions[0].text;
     const rn = region && $('#region').selectedOptions[0].text;
     const labelTitle = `${cn}${rn ? ' — ' + rn : ''} · ${year}`;
     $('#resultsTitle').textContent = labelTitle;
-    $('#resultsMeta').textContent = `${budget} ${fr ? 'jours de congé' : 'leave days'} · ${min}–${max} ${fr ? 'jours' : 'day trips'} · ${patMeta.workLabel} · ${fr ? 'plan annuel combiné + options individuelles' : 'combined annual schedule + individual break alternatives'}`;
+    $('#resultsMeta').textContent = `${budget} ${tStr('leave days', 'jours de congé', 'Urlaubstage')} · ${min}–${max} ${tStr('day trips', 'jours', 'Tage')} · ${patMeta.workLabel} · ${tStr('combined annual schedule + individual break alternatives', 'plan annuel combiné + options individuelles', 'kombinierter Jahresplan + einzelne Brückentag-Optionen')}`;
+
+    const urgencyHtml = renderSeasonalUrgencyBanner(trips, HM.lastPlan, cn, year);
 
     if (trips.length || (HM.lastPlan && HM.lastPlan.picks.length)) {
-      const planHtml = renderAnnualPlanCard(HM.lastPlan, cn, year, pattern);
+      const planHtml = renderAnnualPlanCard(HM.lastPlan, cn, year, pattern, baseYearHolidays, region || code);
       const singleHeader = `<div class="single-breaks-header" id="singleBreaksSection">
-        <h4>${fr ? 'Mode 2 · Options de coupures individuelles (alternatives indépendantes)' : 'Mode 2 · Individual break alternatives (pick any single window)'}</h4>
-        <p>${fr ? `Chaque carte ci-dessous est une option indépendante de ${min} à ${max} jours respectant votre budget de ${budget} jour(s). Comparez ces périodes séparément du plan annuel combiné ci-dessus.` : `Each card below is a standalone ${min}–${max} day break option within your ${budget}-day allowance. Compare these individual alternatives separately from the combined annual schedule above.`}</p>
+        <h4>${tStr('Mode 2 · Individual break alternatives (pick any single window)', 'Mode 2 · Options de coupures individuelles (alternatives indépendantes)', 'Modus 2 · Einzelne Brückentag-Optionen (unabhängige Alternativen)')}</h4>
+        <p>${tStr(
+          `Each card below is a standalone ${min}–${max} day break option within your ${budget}-day allowance. Compare these individual alternatives separately from the combined annual schedule above.`,
+          `Chaque carte ci-dessous est une option indépendante de ${min} à ${max} jours respectant votre budget de ${budget} jour(s). Comparez ces périodes séparément du plan annuel combiné ci-dessus.`,
+          `Jede Karte zeigt ein einzelnes Urlaubsfenster (${min}–${max} Tage) innerhalb Ihres Budgets von ${budget} Tagen – unabhängig vom kombinierten Jahresplan oben.`
+        )}</p>
       </div>`;
-      results.innerHTML = planHtml + singleHeader + trips.map((t, i) => render(t, i, pattern, cn)).join('');
+      results.innerHTML = urgencyHtml + planHtml + singleHeader + trips.map((t, i) => render(t, i, pattern, cn, region || code)).join('');
       trackAggregateEvent('planner_complete', { countryPage: region || code });
     } else {
-      results.innerHTML = `<div class="empty"><strong>${fr ? 'Aucune combinaison utile trouvée.' : 'No useful combination found.'}</strong> ${current.items.length ? (fr ? 'Essayez une autre durée de séjour, une autre année ou un autre budget de congés.' : 'Try another trip length, year or leave budget.') : (fr ? 'Aucune donnée de jour férié prise en charge n’a été renvoyée pour ce pays/cette année. Consultez le guide du pays et les sources officielles.' : 'No supported public-holiday data was returned for this country/year. Check the country guide and official sources.')}</div>`;
+      const fallbackCal = baseYearHolidays.length ? renderMiniCalendarGrid(year, baseYearHolidays, null, pattern, region || code) : '';
+      results.innerHTML = urgencyHtml + fallbackCal + `<div class="empty"><strong>${tStr('No useful combination found.', 'Aucune combinaison utile trouvée.', 'Keine passende Kombination gefunden.')}</strong> ${current.items.length ? tStr('Try another trip length, year or leave budget.', 'Essayez une autre durée de séjour, une autre année ou un autre budget de congés.', 'Versuchen Sie eine andere Reisedauer, ein anderes Jahr oder ein höheres Urlaubsbudget.') : tStr('No supported public-holiday data was returned for this country/year. Check the country guide and official sources.', 'Aucune donnée de jour férié prise en charge n’a été renvoyée pour ce pays/cette année.', 'Für dieses Land/Jahr wurden keine Feiertagsdaten gefunden.')}</div>`;
     }
+
+    const compactDates = set => [...set]
+      .filter(d => d.startsWith(`${year}-`))
+      .map(d => d.slice(5))
+      .sort()
+      .join(',');
+    const freeStr = compactDates(HM.extraFreeDays);
+    const blackStr = compactDates(HM.blackoutDays);
 
     const q =
       `?country=${code}&year=${year}&leave=${budget}&range=${min}-${max}` +
       (region ? `&region=${encodeURIComponent(region)}` : '') +
-      (pattern !== 'mon-fri' ? `&pattern=${pattern}` : '');
+      (pattern !== 'mon-fri' ? `&pattern=${pattern}` : '') +
+      (freeStr ? `&free=${freeStr}` : '') +
+      (blackStr ? `&blackout=${blackStr}` : '');
     history.replaceState(null, '', location.pathname + q);
   } finally {
     results.setAttribute('aria-busy', 'false');
   }
+}
+
+function flashBtnText(btn, msg) {
+  const orig = btn.textContent;
+  btn.textContent = msg;
+  setTimeout(() => {
+    btn.textContent = orig;
+  }, 1800);
 }
 
 function setupResultActions() {
@@ -828,24 +1328,66 @@ function setupResultActions() {
       trackAggregateEvent('referral_click');
       return;
     }
+
+    // Mini-calendar day click: cycle Normal -> Extra Free Day -> Blackout Day -> Normal
+    const mcBtn = e.target.closest('button[data-mc-iso]');
+    if (mcBtn) {
+      const k = mcBtn.dataset.mcIso;
+      if (HM.extraFreeDays.has(k)) {
+        HM.extraFreeDays.delete(k);
+        HM.blackoutDays.add(k);
+      } else if (HM.blackoutDays.has(k)) {
+        HM.blackoutDays.delete(k);
+      } else {
+        HM.extraFreeDays.add(k);
+      }
+      trackAggregateEvent('custom_day_toggled');
+      run();
+      return;
+    }
+
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
     const cn = $('#locale')?.selectedOptions?.[0]?.text || 'HolidayMaximizer';
     const year = $('#year')?.value || '2027';
     const pattern = getWorkPattern();
-    if (action === 'export-ics') {
+
+    if (action === 'toggle-preset-free') {
+      const k = btn.dataset.iso;
+      if (k) {
+        HM.blackoutDays.delete(k);
+        if (HM.extraFreeDays.has(k)) HM.extraFreeDays.delete(k);
+        else HM.extraFreeDays.add(k);
+        trackAggregateEvent('custom_day_toggled');
+        run();
+      }
+    } else if (action === 'reset-custom-days') {
+      HM.extraFreeDays.clear();
+      HM.blackoutDays.clear();
+      trackAggregateEvent('custom_day_toggled');
+      run();
+    } else if (action === 'switch-year') {
+      const targetYear = btn.dataset.year;
+      if (targetYear && $('#year')) {
+        $('#year').value = targetYear;
+        HM.extraFreeDays.clear();
+        HM.blackoutDays.clear();
+        await updateRegions();
+        run();
+      }
+    } else if (action === 'export-ics') {
       const idx = +btn.dataset.idx;
       const t = HM.lastTrips[idx];
       if (!t) return;
       const ics = generateIcsContent([t], `${cn} Leave Break`);
       downloadIcs(ics, `holidaymaximizer-${iso(t.start)}-to-${iso(t.end)}.ics`);
-      trackAggregateEvent('ics_export_single');
+      trackAggregateEvent('export_ics');
     } else if (action === 'export-plan-ics') {
       if (!HM.lastPlan || !HM.lastPlan.picks.length) return;
       const ics = generateIcsContent(HM.lastPlan.picks, `${cn} ${year} Leave Plan`);
       downloadIcs(ics, `holidaymaximizer-${cn.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${year}-plan.ics`);
-      trackAggregateEvent('ics_export_plan');
+      trackAggregateEvent('export_ics');
     } else if (action === 'copy-trip') {
       const idx = +btn.dataset.idx;
       const t = HM.lastTrips[idx];
@@ -856,34 +1398,36 @@ function setupResultActions() {
       try {
         await navigator.clipboard.writeText(txt);
       } catch (_) {}
-      trackAggregateEvent('hr_summary_copy');
-      const orig = btn.textContent;
-      btn.textContent = HM.lang === 'fr' ? '✓ Copié !' : '✓ Copied!';
-      setTimeout(() => {
-        btn.textContent = orig;
-      }, 1800);
+      trackAggregateEvent('copy_hr');
+      flashBtnText(btn, tStr('✓ Copied!', '✓ Copié !', '✓ Kopiert!'));
     } else if (action === 'copy-plan') {
       if (!HM.lastPlan || !HM.lastPlan.picks.length) return;
       const txt = formatHrRequestSummary(HM.lastPlan, cn, year, pattern);
       try {
         await navigator.clipboard.writeText(txt);
       } catch (_) {}
-      trackAggregateEvent('plan_summary_copy');
-      const orig = btn.textContent;
-      btn.textContent = HM.lang === 'fr' ? '✓ Copié !' : '✓ Copied!';
-      setTimeout(() => {
-        btn.textContent = orig;
-      }, 1800);
+      trackAggregateEvent('copy_hr');
+      flashBtnText(btn, tStr('✓ Copied!', '✓ Copié !', '✓ Kopiert!'));
+    } else if (action === 'copy-team-sheet') {
+      if (!HM.lastPlan || !HM.lastPlan.picks.length) return;
+      const shareUrl = window.location.href.includes('#') ? window.location.href : `${window.location.href}#planner`;
+      const txt = formatTeamCheatSheet(HM.lastPlan, cn, year, shareUrl);
+      try {
+        await navigator.clipboard.writeText(txt);
+      } catch (_) {}
+      trackAggregateEvent('share_plan');
+      flashBtnText(btn, tStr('✓ Team cheat-sheet copied!', '✓ Mémo équipe copié !', '✓ Team-Spickzettel kopiert!'));
+    } else if (action === 'download-png-card') {
+      if (!HM.lastPlan || !HM.lastPlan.picks.length) return;
+      downloadCheatSheetPng(HM.lastPlan, cn, year);
+      trackAggregateEvent('share_plan');
+      flashBtnText(btn, tStr('✓ PNG downloaded!', '✓ PNG téléchargé !', '✓ PNG gespeichert!'));
     } else if (action === 'copy-share-url') {
       try {
         await navigator.clipboard.writeText(window.location.href);
       } catch (_) {}
-      trackAggregateEvent('share_url_copy');
-      const orig = btn.textContent;
-      btn.textContent = HM.lang === 'fr' ? '✓ Lien copié !' : '✓ Link copied!';
-      setTimeout(() => {
-        btn.textContent = orig;
-      }, 1800);
+      trackAggregateEvent('share_plan');
+      flashBtnText(btn, tStr('✓ Link copied!', '✓ Lien copié !', '✓ Link kopiert!'));
     }
   });
 }
@@ -894,7 +1438,7 @@ function setupNav() {
   b.addEventListener('click', () => {
     const open = n.classList.toggle('open');
     b.setAttribute('aria-expanded', String(open));
-    b.textContent = open ? (HM.lang === 'fr' ? 'Fermer' : 'Close') : 'Menu';
+    b.textContent = open ? tStr('Close', 'Fermer', 'Schließen') : 'Menu';
   });
   n.querySelectorAll('a').forEach(a =>
     a.addEventListener('click', () => {
@@ -932,7 +1476,6 @@ function renderAdSlots() {
       return;
     }
     const isMobile = window.innerWidth < 768;
-    const fr = HM.lang === 'fr';
     const slots = document.querySelectorAll('.ad-slot[data-ad-slot]');
     slots.forEach(slot => {
       if (slot.dataset.adLoaded === '1') return;
@@ -958,7 +1501,7 @@ function renderAdSlots() {
 
       const label = document.createElement('div');
       label.className = 'ad-slot-label';
-      label.textContent = fr ? 'Publicité · Adsterra' : 'Advertisement · Adsterra';
+      label.textContent = tStr('Advertisement · Adsterra', 'Publicité · Adsterra', 'Anzeige · Adsterra');
 
       const frameWrap = document.createElement('div');
       frameWrap.className = 'ad-frame-reserve';
@@ -971,7 +1514,7 @@ function renderAdSlots() {
       iframe.scrolling = 'no';
       iframe.frameBorder = '0';
       iframe.loading = 'lazy';
-      iframe.title = fr ? 'Publicité' : 'Advertisement';
+      iframe.title = tStr('Advertisement', 'Publicité', 'Anzeige');
       iframe.style.cssText = `border:0;overflow:hidden;width:${unit.width}px;height:${unit.height}px;max-width:100%;display:block;margin:0 auto;`;
       iframe.srcdoc = `<!doctype html><html><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>atOptions={'key':'${unit.key}','format':'iframe','height':${unit.height},'width':${unit.width},'params':{}};<\/script><script src="${unit.scriptUrl}" async onload="window.parent.postMessage({type:'hm-ad-loaded',slot:'${slotId}',unit:'${unit.alias}'},'*')" onerror="window.parent.postMessage({type:'hm-ad-error',slot:'${slotId}',unit:'${unit.alias}'},'*')"><\/script></body></html>`;
 
@@ -1007,7 +1550,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         delete slot.dataset.adLoaded;
         slot.innerHTML = '';
       }
-      trackAggregateEvent('ad_slot_blocked', { slot: e.data.slot, unit: e.data.unit || '' });
+      trackAggregateEvent('ad_slot_blocked_or_nofill', { slot: e.data.slot, unit: e.data.unit || '' });
     } else if (e.data.type === 'hm-ad-loaded' && e.data.slot) {
       trackAggregateEvent('ad_slot_rendered', { slot: e.data.slot, unit: e.data.unit || '' });
     }
@@ -1020,7 +1563,6 @@ function initConsentAndAds() {
   try {
     saved = localStorage.getItem(STORAGE_KEY);
   } catch (_) {}
-  const fr = HM.lang === 'fr';
 
   function showConsentBanner() {
     let banner = $('#consent-banner');
@@ -1029,13 +1571,18 @@ function initConsentAndAds() {
       banner.id = 'consent-banner';
       banner.className = 'consent-banner';
       banner.setAttribute('role', 'region');
-      banner.setAttribute('aria-label', fr ? 'Préférences de confidentialité et de cookies' : 'Cookie and advertising preferences');
+      banner.setAttribute('aria-label', tStr('Cookie and advertising preferences', 'Préférences de confidentialité et de cookies', 'Cookie- und Werbeeinstellungen'));
+      const privUrl = HM.lang === 'fr' ? '/fr/privacy/' : '/privacy/';
       banner.innerHTML = `
         <div class="wrap consent-inner">
-          <p class="consent-text"><strong>${fr ? 'Confidentialité et cookies :' : 'Privacy &amp; cookies:'}</strong> ${fr ? 'HolidayMaximizer fonctionne dans votre navigateur sans transmettre vos dates personnelles. Avec votre accord, notre partenaire publicitaire (Adsterra) peut utiliser des cookies pour afficher des bannières qui financent cet outil gratuit. Voir notre <a href="/fr/privacy/">Politique de confidentialité</a>.' : 'HolidayMaximizer runs in your browser without transmitting your personal leave dates. With your consent, our advertising partner (Adsterra) may use cookies and device data to show display banners that keep this planner free. See our <a href="/privacy/">Privacy Policy</a>.'}</p>
+          <p class="consent-text"><strong>${tStr('Privacy &amp; cookies:', 'Confidentialité et cookies :', 'Datenschutz &amp; Cookies:')}</strong> ${tStr(
+            `HolidayMaximizer runs in your browser without transmitting your personal leave dates. With your consent, our advertising partner (Adsterra) may use cookies and device data to show display banners that keep this planner free. See our <a href="${privUrl}">Privacy Policy</a>.`,
+            `HolidayMaximizer fonctionne dans votre navigateur sans transmettre vos dates personnelles. Avec votre accord, notre partenaire publicitaire (Adsterra) peut utiliser des cookies pour afficher des bannières qui financent cet outil gratuit. Voir notre <a href="${privUrl}">Politique de confidentialité</a>.`,
+            `HolidayMaximizer berechnet Ihren Urlaub lokal im Browser, ohne persönliche Daten zu übertragen. Mit Ihrer Zustimmung zeigt unser Werbepartner (Adsterra) Banner an, um diesen Rechner kostenlos zu halten. Siehe <a href="${privUrl}">Datenschutz</a>.`
+          )}</p>
           <div class="consent-actions">
-            <button type="button" class="btn consent-btn-accept" id="consent-accept">${fr ? 'Accepter les bannières publicitaires' : 'Accept advertising cookies'}</button>
-            <button type="button" class="btn consent-btn-decline" id="consent-decline">${fr ? 'Essentiels uniquement (sans pub)' : 'Essential only (no ads)'}</button>
+            <button type="button" class="btn consent-btn-accept" id="consent-accept">${tStr('Accept advertising cookies', 'Accepter les bannières publicitaires', 'Werbebanner akzeptieren')}</button>
+            <button type="button" class="btn consent-btn-decline" id="consent-decline">${tStr('Essential only (no ads)', 'Essentiels uniquement (sans pub)', 'Nur notwendige (ohne Werbung)')}</button>
           </div>
         </div>
       `;
@@ -1087,6 +1634,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initReturnUseTracking();
   initConsentAndAds();
   if (!document.querySelector('#plannerForm')) return;
+  trackAggregateEvent('planner_loaded');
   setupResultActions();
   try {
     const [d, c, s] = await Promise.all([
@@ -1099,11 +1647,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     HM.subs = s;
     await populate();
     $('#locale')?.addEventListener('change', async () => {
+      HM.extraFreeDays.clear();
+      HM.blackoutDays.clear();
       await updateRegions();
       run();
     });
-    $('#region')?.addEventListener('change', run);
+    $('#region')?.addEventListener('change', () => {
+      HM.extraFreeDays.clear();
+      HM.blackoutDays.clear();
+      run();
+    });
     $('#year')?.addEventListener('change', async () => {
+      HM.extraFreeDays.clear();
+      HM.blackoutDays.clear();
       await updateRegions();
       run();
     });
@@ -1124,10 +1680,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const results = $('#results');
     if (results) {
       results.setAttribute('aria-busy', 'false');
-      results.textContent =
-        HM.lang === 'fr'
-          ? 'Impossible de charger le calendrier. Rechargez la page ou consultez les guides.'
-          : 'The calendar could not load. Reload this page or use the dated country guides below.';
+      results.textContent = tStr(
+        'The calendar could not load. Reload this page or use the dated country guides below.',
+        'Impossible de charger le calendrier. Rechargez la page ou consultez les guides.',
+        'Der Kalender konnte nicht geladen werden. Bitte laden Sie die Seite neu.'
+      );
     }
   }
 });

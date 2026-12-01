@@ -1,0 +1,8 @@
+name = "holidaymaximizer-live2"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "holidaymaximizer-telemetry"
+database_id = "35d7d143-dd9d-4593-90df-2509807f7d18"
