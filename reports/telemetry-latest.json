@@ -1,8 +1,8 @@
 {
-  "pulledAt": "2026-12-01T09:57:23.205Z",
+  "pulledAt": "2026-12-06T11:54:20.733Z",
   "d1": {
     "status": "error",
-    "error": "Command failed: npx.cmd wrangler d1 execute holidaymaximizer-telemetry --remote --json --command SELECT country_selected, event_type, SUM(total_count) AS total FROM telemetry_daily WHERE event_date >= '2026-11-03' AND country_selected != '' GROUP BY country_selected, event_type ORDER BY total DESC LIMIT 60;\nThe process cannot access the file because it is being used by another process.\r\n"
+    "error": "Command failed: npx wrangler d1 execute holidaymaximizer-telemetry --remote --json --command SELECT route, event_type, SUM(total_count) AS total FROM telemetry_daily WHERE event_date >= '2026-11-08' GROUP BY route, event_type ORDER BY total DESC LIMIT 40;\n"
   },
   "cloudflareEdge": {
     "status": "unconfigured",
