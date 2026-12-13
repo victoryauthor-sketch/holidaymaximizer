@@ -1,8 +1,8 @@
 {
-  "pulledAt": "2026-12-06T11:54:20.733Z",
+  "pulledAt": "2026-12-13T17:41:43.626Z",
   "d1": {
     "status": "error",
-    "error": "Command failed: npx wrangler d1 execute holidaymaximizer-telemetry --remote --json --command SELECT route, event_type, SUM(total_count) AS total FROM telemetry_daily WHERE event_date >= '2026-11-08' GROUP BY route, event_type ORDER BY total DESC LIMIT 40;\n"
+    "error": "Command failed: npx wrangler d1 execute holidaymaximizer-telemetry --remote --json --command SELECT event_type, SUM(total_count) AS total FROM telemetry_daily WHERE event_date >= '2026-11-15' GROUP BY event_type ORDER BY total DESC;\n"
   },
   "cloudflareEdge": {
     "status": "unconfigured",
