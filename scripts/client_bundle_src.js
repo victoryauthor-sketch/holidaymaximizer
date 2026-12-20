@@ -98,60 +98,66 @@ function isWeekend(d, pattern = 'mon-fri') {
 function localeTag(lang) {
   if (lang === 'fr') return 'fr-FR';
   if (lang === 'de') return 'de-DE';
+  if (lang === 'es') return 'es-ES';
   return 'en-GB';
 }
 
-function tStr(en, fr, de) {
+function tStr(en, fr, de, es) {
   if (HM.lang === 'fr') return fr;
   if (HM.lang === 'de') return de || en;
+  if (HM.lang === 'es') return es || en;
   return en;
 }
 
 function getPatternMeta(pattern = 'mon-fri', lang = 'en') {
-  const pick = (en, fr, de) => (lang === 'fr' ? fr : lang === 'de' ? de : en);
+  const pick = (en, fr, de, es) => (lang === 'fr' ? fr : lang === 'de' ? de : lang === 'es' ? (es || en) : en);
   const map = {
     'mon-fri': {
       workdaysPerWeek: 5,
-      workLabel: pick('Mon–Fri workweek', 'Semaine Lun–Ven', 'Mo–Fr Arbeitswoche'),
-      restLabel: pick('weekend days (Sat–Sun)', 'jours de week-end (Sam–Dim)', 'Wochenendtage (Sa–So)'),
-      restShort: pick('weekend days', 'jours de week-end', 'Wochenendtage'),
+      workLabel: pick('Mon–Fri workweek', 'Semaine Lun–Ven', 'Mo–Fr Arbeitswoche', 'Jornada Lun–Vie'),
+      restLabel: pick('weekend days (Sat–Sun)', 'jours de week-end (Sam–Dim)', 'Wochenendtage (Sa–So)', 'fines de semana (Sáb–Dom)'),
+      restShort: pick('weekend days', 'jours de week-end', 'Wochenendtage', 'fines de semana'),
       assumption: pick(
         'Schedule assumption: Monday–Friday workdays with Saturday–Sunday rest days.',
         'Hypothèse : jours ouvrés du lundi au vendredi, repos le samedi et le dimanche.',
-        'Annahme: Arbeitstage Montag–Freitag, freie Wochenendtage Samstag–Sonntag.'
+        'Annahme: Arbeitstage Montag–Freitag, freie Wochenendtage Samstag–Sonntag.',
+        'Supuesto: días laborables de lunes a viernes y descanso sábado y domingo.'
       )
     },
     'mon-thu': {
       workdaysPerWeek: 4,
-      workLabel: pick('4-day Mon–Thu workweek', 'Semaine de 4 jours Lun–Jeu', '4-Tage-Woche Mo–Do'),
-      restLabel: pick('rest days (Fri–Sun)', 'jours de repos (Ven–Dim)', 'Ruhetage (Fr–So)'),
-      restShort: pick('rest days (Fri–Sun)', 'jours de repos (Ven–Dim)', 'Ruhetage (Fr–So)'),
+      workLabel: pick('4-day Mon–Thu workweek', 'Semaine de 4 jours Lun–Jeu', '4-Tage-Woche Mo–Do', 'Jornada 4 días Lun–Jue'),
+      restLabel: pick('rest days (Fri–Sun)', 'jours de repos (Ven–Dim)', 'Ruhetage (Fr–So)', 'días libres (Vie–Dom)'),
+      restShort: pick('rest days (Fri–Sun)', 'jours de repos (Ven–Dim)', 'Ruhetage (Fr–So)', 'días libres (Vie–Dom)'),
       assumption: pick(
         'Schedule assumption: 4-day Monday–Thursday workweek with Friday–Sunday rest days. Public holidays falling on Friday–Sunday are already rest days unless your contract grants a replacement day.',
         'Hypothèse : semaine de 4 jours (lundi–jeudi travaillés, vendredi–dimanche en repos). Les jours fériés tombant un vendredi, samedi ou dimanche ne sont pas comptés comme jours ouvrés économisés.',
-        'Annahme: 4-Tage-Woche Montag–Donnerstag (Freitag–Sonntag frei). Feiertage von Freitag bis Sonntag zählen als reguläre Ruhetage.'
+        'Annahme: 4-Tage-Woche Montag–Donnerstag (Freitag–Sonntag frei). Feiertage von Freitag bis Sonntag zählen als reguläre Ruhetage.',
+        'Supuesto: jornada de 4 días lunes–jueves (viernes–domingo libres). Los festivos en viernes–domingo ya son días de descanso.'
       )
     },
     'sun-thu': {
       workdaysPerWeek: 5,
-      workLabel: pick('Sun–Thu workweek', 'Semaine Dim–Jeu', 'So–Do Arbeitswoche'),
-      restLabel: pick('weekend days (Fri–Sat)', 'jours de week-end (Ven–Sam)', 'Wochenendtage (Fr–Sa)'),
-      restShort: pick('weekend days (Fri–Sat)', 'jours de week-end (Ven–Sam)', 'Wochenendtage (Fr–Sa)'),
+      workLabel: pick('Sun–Thu workweek', 'Semaine Dim–Jeu', 'So–Do Arbeitswoche', 'Jornada Dom–Jue'),
+      restLabel: pick('weekend days (Fri–Sat)', 'jours de week-end (Ven–Sam)', 'Wochenendtage (Fr–Sa)', 'descanso (Vie–Sáb)'),
+      restShort: pick('weekend days (Fri–Sat)', 'jours de week-end (Ven–Sam)', 'Wochenendtage (Fr–Sa)', 'descanso (Vie–Sáb)'),
       assumption: pick(
         'Schedule assumption: Sunday–Thursday workdays with Friday–Saturday weekend rest days.',
         'Hypothèse : jours ouvrés du dimanche au jeudi, week-end le vendredi et le samedi.',
-        'Annahme: Arbeitstage Sonntag–Donnerstag mit Ruhetagen am Freitag und Samstag.'
+        'Annahme: Arbeitstage Sonntag–Donnerstag mit Ruhetagen am Freitag und Samstag.',
+        'Supuesto: días laborables de domingo a jueves y descanso viernes y sábado.'
       )
     },
     'tue-sat': {
       workdaysPerWeek: 5,
-      workLabel: pick('Tue–Sat workweek', 'Semaine Mar–Sam', 'Di–Sa Arbeitswoche'),
-      restLabel: pick('rest days (Sun–Mon)', 'jours de repos (Dim–Lun)', 'Ruhetage (So–Mo)'),
-      restShort: pick('rest days (Sun–Mon)', 'jours de repos (Dim–Lun)', 'Ruhetage (So–Mo)'),
+      workLabel: pick('Tue–Sat workweek', 'Semaine Mar–Sam', 'Di–Sa Arbeitswoche', 'Jornada Mar–Sáb'),
+      restLabel: pick('rest days (Sun–Mon)', 'jours de repos (Dim–Lun)', 'Ruhetage (So–Mo)', 'descanso (Dom–Lun)'),
+      restShort: pick('rest days (Sun–Mon)', 'jours de repos (Dim–Lun)', 'Ruhetage (So–Mo)', 'descanso (Dom–Lun)'),
       assumption: pick(
         'Schedule assumption: Tuesday–Saturday workdays with Sunday–Monday rest days.',
         'Hypothèse : jours ouvrés du mardi au samedi, repos le dimanche et le lundi.',
-        'Annahme: Arbeitstage Dienstag–Samstag mit Ruhetagen am Sonntag und Montag.'
+        'Annahme: Arbeitstage Dienstag–Samstag mit Ruhetagen am Sonntag und Montag.',
+        'Supuesto: días laborables de martes a sábado y descanso domingo y lunes.'
       )
     }
   };
@@ -685,7 +691,8 @@ function formatTeamCheatSheet(plan, cn, year, shareUrl) {
   return tStr(
     `🗓️ How to turn ${plan.usedLeave} leave days into ${plan.totalOff} days off in ${cn} in ${year} (${fmtEfficiency(plan.multiplier)}× multiplier):\n${bullets}\nInteractive calendar + .ics export: ${shareUrl}`,
     `🗓️ Comment transformer ${plan.usedLeave} jours de congé en ${plan.totalOff} jours de repos (${cn} ${year} · ${fmtEfficiency(plan.multiplier)}×) :\n${bullets}\nCalendrier interactif + export .ics : ${shareUrl}`,
-    `🗓️ Brückentage ${year} (${cn}): Aus ${plan.usedLeave} Urlaubstagen ${plan.totalOff} freie Tage machen (${fmtEfficiency(plan.multiplier)}× Faktor):\n${bullets}\nInteraktiver Kalender + .ics-Export: ${shareUrl}`
+    `🗓️ Brückentage ${year} (${cn}): Aus ${plan.usedLeave} Urlaubstagen ${plan.totalOff} freie Tage machen (${fmtEfficiency(plan.multiplier)}× Faktor):\n${bullets}\nInteraktiver Kalender + .ics-Export: ${shareUrl}`,
+    `🗓️ Puentes ${year} (${cn}): Cómo convertir ${plan.usedLeave} días de vacaciones en ${plan.totalOff} días libres (${fmtEfficiency(plan.multiplier)}×):\n${bullets}\nCalendario interactivo + exportar .ics: ${shareUrl}`
   );
 }
 
@@ -899,7 +906,9 @@ function renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) {
     ? ['L', 'M', 'M', 'J', 'V', 'S', 'D']
     : HM.lang === 'de'
       ? ['M', 'D', 'M', 'D', 'F', 'S', 'S']
-      : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      : HM.lang === 'es'
+        ? ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+        : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   const presets = getSmartPresets(code, year, baseHolidayList);
   const customCount = HM.extraFreeDays.size + HM.blackoutDays.size;
@@ -1020,41 +1029,48 @@ function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri', baseHolidayLi
   const refUrl = REFERRAL_CONFIG.buildUrl(cn, iso(firstBreak.start), iso(firstBreak.end), code);
   const miniCalHtml = baseHolidayList.length ? renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) : '';
 
-  return `<aside class="annual-plan-card" id="annualPlanSection" aria-label="${tStr('Combined non-overlapping annual leave schedule', 'Plan annuel combiné sans chevauchement', 'Kombinierter Jahresurlaubsplan ohne Überschneidung')}">
+  return `<aside class="annual-plan-card" id="annualPlanSection" aria-label="${tStr('Combined non-overlapping annual leave schedule', 'Plan annuel combiné sans chevauchement', 'Kombinierter Jahresurlaubsplan ohne Überschneidung', 'Plan anual combinado sin solapamientos')}">
     <div class="annual-plan-top">
       <div>
-        <span class="eyebrow">✦ ${tStr('Mode 1 · Combined full-year schedule (non-overlapping)', 'Mode 1 · Plan annuel combiné (sans chevauchement)', 'Modus 1 · Kombinierter Jahresplan (überschneidungsfrei)')}</span>
-        <h4>${plan.totalOff} ${tStr('total days off using', 'jours de repos au total avec', 'freie Tage insgesamt mit')} ${plan.usedLeave} ${tStr('of', 'jours posés sur', 'von')} ${plan.budget} (${plan.picks.length} ${tStr(`break${plan.picks.length === 1 ? '' : 's'}`, 'période(s)', 'Urlaubsfenster')})</h4>
-        <p class="annual-plan-sub"><strong>${plan.left} ${tStr(`leave day${plan.left === 1 ? '' : 's'} unused`, 'jour(s) de congé non utilisé(s)', 'Urlaubstag(e) frei verfügbar')}</strong> · ${plan.totalHol} ${tStr('workday-saving public holidays', 'jours fériés ouvrés économisés', 'genutzte Werktags-Feiertage')} · ${plan.totalWeekend} ${patMeta.restShort}</p>
+        <span class="eyebrow">✦ ${tStr('Mode 1 · Combined full-year schedule (non-overlapping)', 'Mode 1 · Plan annuel combiné (sans chevauchement)', 'Modus 1 · Kombinierter Jahresplan (überschneidungsfrei)', 'Modo 1 · Plan anual combinado (sin solapamientos)')}</span>
+        <h4>${plan.totalOff} ${tStr('total days off using', 'jours de repos au total avec', 'freie Tage insgesamt mit', 'días libres en total usando')} ${plan.usedLeave} ${tStr('of', 'jours posés sur', 'von', 'de')} ${plan.budget} (${plan.picks.length} ${tStr(`break${plan.picks.length === 1 ? '' : 's'}`, 'période(s)', 'Urlaubsfenster', 'puente(s)')})</h4>
+        <p class="annual-plan-sub"><strong>${plan.left} ${tStr(`leave day${plan.left === 1 ? '' : 's'} unused`, 'jour(s) de congé non utilisé(s)', 'Urlaubstag(e) frei verfügbar', 'día(s) de vacaciones restantes')}</strong> · ${plan.totalHol} ${tStr('workday-saving public holidays', 'jours fériés ouvrés économisés', 'genutzte Werktags-Feiertage', 'festivos entre semana aprovechados')} · ${plan.totalWeekend} ${patMeta.restShort}</p>
       </div>
       <div class="score">
         <strong>${fmtEfficiency(plan.multiplier)}×</strong>
-        <span>${tStr('combined multiplier', 'multiplicateur annuel', 'Jahres-Faktor')}</span>
+        <span>${tStr('combined multiplier', 'multiplicateur annuel', 'Jahres-Faktor', 'multiplicador anual')}</span>
       </div>
+    </div>
+    <div class="trip-actions trip-actions-top" style="margin:12px 0 6px;padding-top:10px">
+      <button type="button" class="chip-btn primary" data-action="export-plan-ics">📅 ${tStr('Export 2027 calendar (.ics)', 'Exporter le calendrier (.ics)', 'Kalender exportieren (.ics)', 'Exportar calendario (.ics)')}</button>
+      <button type="button" class="chip-btn whatsapp-btn" data-action="share-whatsapp">🟢 ${tStr('Share to WhatsApp', 'Partager sur WhatsApp', 'Per WhatsApp teilen', 'Compartir por WhatsApp')}</button>
+      <button type="button" class="chip-btn" data-action="copy-team-sheet">💬 ${tStr('Copy Slack / Teams cheat-sheet', 'Copier mémo Slack / Teams', 'Team-Spickzettel kopieren', 'Copiar resumen para equipo')}</button>
+      <button type="button" class="chip-btn" data-action="download-png-card">🖼️ ${tStr(`Download ${year} PNG card`, `Image ${year} (PNG)`, `${year} PNG-Karte`, `Descargar imagen ${year} (PNG)`)}</button>
+      <button type="button" class="chip-btn" data-action="share-linkedin">💼 LinkedIn</button>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for Break #1 (disclosed link)', 'Vols pour le 1er pont (lien déclaré)', 'Flüge für Brücke #1 (Reiselink)', 'Vuelos para Puente #1 (enlace viaje)')}</a>
     </div>
     <ul class="annual-plan-list">
       ${plan.picks.map(t => {
         const L = t.days.filter(x => x.type === 'work');
         const hn = [...new Set(t.days.filter(x => x.type === 'holiday').map(x => x.name))].join(' + ');
         const ret = t.returnDate ? fmt(t.returnDate, true) : '';
-        return `<li><strong>${fmt(t.start, true)} → ${fmt(t.end, true)}</strong> (${t.total} ${tStr('days off', 'jours de repos', 'Tage frei')}, ${t.leave} ${tStr(`leave day${t.leave === 1 ? '' : 's'}`, 'congé(s)', 'Urlaubstag(e)')} · ${hn})<br/><span><strong>${tStr('Book:', 'Jours à poser :', 'Einreichen:')}</strong> ${L.map(x => fmt(x.date, true)).join('; ')}${ret ? ` · <strong>${tStr('Return:', 'Reprise :', 'Rückkehr:')}</strong> ${ret}` : ''}</span></li>`;
+        return `<li><strong>${fmt(t.start, true)} → ${fmt(t.end, true)}</strong> (${t.total} ${tStr('days off', 'jours de repos', 'Tage frei', 'días libres')}, ${t.leave} ${tStr(`leave day${t.leave === 1 ? '' : 's'}`, 'congé(s)', 'Urlaubstag(e)', 'día(s) pedidos')} · ${hn})<br/><span><strong>${tStr('Book:', 'Jours à poser :', 'Einreichen:', 'Pedir:')}</strong> ${L.map(x => fmt(x.date, true)).join('; ')}${ret ? ` · <strong>${tStr('Return:', 'Reprise :', 'Rückkehr:', 'Vuelta:')}</strong> ${ret}` : ''}</span></li>`;
       }).join('')}
     </ul>
     ${miniCalHtml}
     <div class="plan-meta-notes">
-      <p class="plan-note-item"><strong>${tStr('Unused allowance:', 'Solde restant :', 'Resturlaub:')}</strong> ${plan.unusedReason}</p>
+      <p class="plan-note-item"><strong>${tStr('Unused allowance:', 'Solde restant :', 'Resturlaub:', 'Días restantes:')}</strong> ${plan.unusedReason}</p>
       <p class="plan-note-item">${plan.boundaryNote}</p>
     </div>
     <div class="trip-actions">
-      <button type="button" class="chip-btn primary" data-action="export-plan-ics">📅 ${tStr('Export full-year calendar (.ics)', 'Exporter le calendrier annuel (.ics)', 'Jahreskalender exportieren (.ics)')}</button>
-      <button type="button" class="chip-btn" data-action="copy-plan">📋 ${tStr('Copy employer leave request', 'Copier la demande RH', 'Urlaubsantrag kopieren')}</button>
-      <button type="button" class="chip-btn" data-action="copy-team-sheet">💬 ${tStr('Copy Slack / Team cheat-sheet', 'Copier le mémo équipe (Slack/Teams)', 'Team-Spickzettel kopieren (Slack/Teams)')}</button>
-      <button type="button" class="chip-btn" data-action="download-png-card">🖼️ ${tStr(`Download ${year} PNG card`, `Télécharger l’image ${year} (PNG)`, `${year} Spickzettel als PNG`)}</button>
-      <button type="button" class="chip-btn" data-action="copy-share-url">🔗 ${tStr('Copy shareable plan link', 'Copier le lien du plan', 'Plan-Link kopieren')}</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Check flights for these dates (disclosed travel link)', 'Comparer les vols pour ces dates (lien voyage déclaré)', 'Flüge für diesen Zeitraum prüfen (Reiselink)')}</a>
+      <button type="button" class="chip-btn primary" data-action="export-plan-ics">📅 ${tStr('Export full-year calendar (.ics)', 'Exporter le calendrier annuel (.ics)', 'Jahreskalender exportieren (.ics)', 'Exportar calendario anual (.ics)')}</button>
+      <button type="button" class="chip-btn" data-action="copy-plan">📋 ${tStr('Copy employer leave request', 'Copier la demande RH', 'Urlaubsantrag kopieren', 'Copiar solicitud para RRHH')}</button>
+      <button type="button" class="chip-btn whatsapp-btn" data-action="share-whatsapp">🟢 ${tStr('WhatsApp coworkers', 'WhatsApp collègues', 'WhatsApp Kollegen', 'Enviar por WhatsApp')}</button>
+      <button type="button" class="chip-btn" data-action="copy-share-url">🔗 ${tStr('Copy shareable plan link', 'Copier le lien du plan', 'Plan-Link kopieren', 'Copiar enlace del plan')}</button>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Check flights for these dates (disclosed travel link)', 'Comparer les vols pour ces dates (lien voyage déclaré)', 'Flüge für diesen Zeitraum prüfen (Reiselink)', 'Ver vuelos para estas fechas (enlace de viaje)')}</a>
     </div>
     <details class="hr-summary-box">
-      <summary>${tStr('Preview / copy formatted employer leave-request text', 'Afficher / copier le texte complet pour votre employeur ou RH', 'Formatierte Urlaubsantrag-Vorschau anzeigen')}</summary>
+      <summary>${tStr('Preview / copy formatted employer leave-request text', 'Afficher / copier le texte complet pour votre employeur ou RH', 'Formatierte Urlaubsantrag-Vorschau anzeigen', 'Ver / copiar solicitud de vacaciones formateada para tu empresa')}</summary>
       <pre class="hr-summary-pre">${hrText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
     </details>
   </aside>`;
@@ -1159,18 +1175,57 @@ function hydrateCustomDaysFromUrl(year) {
   } catch (_) {}
 }
 
+function ensureQuickCountryBar() {
+  const form = $('#plannerForm');
+  if (!form || $('#quickCountryBar')) return;
+  const topWrap = form.closest('.planner-top') || form.parentElement;
+  if (!topWrap) return;
+  const bar = document.createElement('div');
+  bar.id = 'quickCountryBar';
+  bar.className = 'preset-toggles';
+  bar.style.cssText = 'margin:0 0 14px;align-items:center';
+  const pills = [
+    ['GB', '🇬🇧 UK'],
+    ['US', '🇺🇸 US'],
+    ['IE', '🇮🇪 Ireland'],
+    ['NL', '🇳🇱 NL'],
+    ['DE', '🇩🇪 DE'],
+    ['ES', '🇪🇸 España'],
+    ['FR', '🇫🇷 FR'],
+    ['CA', '🇨🇦 CA'],
+    ['AU', '🇦🇺 AU'],
+    ['BE', '🇧🇪 BE'],
+    ['AT', '🇦🇹 AT'],
+    ['JP', '🇯🇵 JP']
+  ];
+  bar.innerHTML =
+    `<span style="font-size:12px;font-weight:800;color:#173c2e;margin-right:4px">${tStr('Quick country:', 'Accès rapide :', 'Schnellwahl:', 'País rápido:')}</span>` +
+    pills.map(([cc, lbl]) => `<button type="button" class="preset-chip" data-quick-cc="${cc}">${lbl}</button>`).join('');
+  topWrap.before(bar);
+  bar.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-quick-cc]');
+    if (!b || !$('#locale')) return;
+    $('#locale').value = b.dataset.quickCc;
+    HM.extraFreeDays.clear();
+    HM.blackoutDays.clear();
+    await updateRegions();
+    run();
+  });
+}
+
 async function populate() {
   const loc = $('#locale');
   if (!loc) return;
   ensureWorkPatternField();
+  ensureQuickCountryBar();
   const p = new URLSearchParams(location.search);
-  const current = p.get('country') || loc.dataset.default || (HM.lang === 'de' ? 'DE' : HM.lang === 'fr' ? 'FR' : 'DK');
+  const current = p.get('country') || loc.dataset.default || (HM.lang === 'es' ? 'ES' : HM.lang === 'de' ? 'DE' : HM.lang === 'fr' ? 'FR' : 'DK');
   let displayNames;
   try {
-    displayNames = new Intl.DisplayNames([HM.lang === 'fr' ? 'fr' : HM.lang === 'de' ? 'de' : 'en'], { type: 'region' });
+    displayNames = new Intl.DisplayNames([HM.lang === 'fr' ? 'fr' : HM.lang === 'de' ? 'de' : HM.lang === 'es' ? 'es' : 'en'], { type: 'region' });
   } catch (_) {}
   const entries = HM.countries.map(x => ({ code: x.code, label: (displayNames && displayNames.of(x.code)) || x.name }));
-  entries.sort((a, b) => a.label.localeCompare(b.label, HM.lang === 'fr' ? 'fr' : HM.lang === 'de' ? 'de' : 'en'));
+  entries.sort((a, b) => a.label.localeCompare(b.label, HM.lang === 'fr' ? 'fr' : HM.lang === 'de' ? 'de' : HM.lang === 'es' ? 'es' : 'en'));
   loc.innerHTML = entries.map(e => `<option value="${e.code}">${HM.lang === 'en' && e.code === 'GB' ? 'UK' : e.label}</option>`).join('');
   loc.value = baseCode(current);
   if (!loc.value) loc.value = 'DK';
@@ -1427,7 +1482,16 @@ function setupResultActions() {
         await navigator.clipboard.writeText(window.location.href);
       } catch (_) {}
       trackAggregateEvent('share_plan');
-      flashBtnText(btn, tStr('✓ Link copied!', '✓ Lien copié !', '✓ Link kopiert!'));
+      flashBtnText(btn, tStr('✓ Link copied!', '✓ Lien copié !', '✓ Link kopiert!', '✓ ¡Enlace copiado!'));
+    } else if (action === 'share-whatsapp') {
+      if (!HM.lastPlan || !HM.lastPlan.picks.length) return;
+      const shareUrl = window.location.href.includes('#') ? window.location.href : `${window.location.href}#planner`;
+      const txt = formatTeamCheatSheet(HM.lastPlan, cn, year, shareUrl);
+      trackAggregateEvent('share_plan');
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+    } else if (action === 'share-linkedin') {
+      trackAggregateEvent('share_plan');
+      window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href.split('#')[0])}`, '_blank', 'noopener');
     }
   });
 }
@@ -1575,14 +1639,15 @@ function initConsentAndAds() {
       const privUrl = HM.lang === 'fr' ? '/fr/privacy/' : '/privacy/';
       banner.innerHTML = `
         <div class="wrap consent-inner">
-          <p class="consent-text"><strong>${tStr('Privacy &amp; cookies:', 'Confidentialité et cookies :', 'Datenschutz &amp; Cookies:')}</strong> ${tStr(
+          <p class="consent-text"><strong>${tStr('Privacy &amp; cookies:', 'Confidentialité et cookies :', 'Datenschutz &amp; Cookies:', 'Privacidad y cookies:')}</strong> ${tStr(
             `HolidayMaximizer runs in your browser without transmitting your personal leave dates. With your consent, our advertising partner (Adsterra) may use cookies and device data to show display banners that keep this planner free. See our <a href="${privUrl}">Privacy Policy</a>.`,
             `HolidayMaximizer fonctionne dans votre navigateur sans transmettre vos dates personnelles. Avec votre accord, notre partenaire publicitaire (Adsterra) peut utiliser des cookies pour afficher des bannières qui financent cet outil gratuit. Voir notre <a href="${privUrl}">Politique de confidentialité</a>.`,
-            `HolidayMaximizer berechnet Ihren Urlaub lokal im Browser, ohne persönliche Daten zu übertragen. Mit Ihrer Zustimmung zeigt unser Werbepartner (Adsterra) Banner an, um diesen Rechner kostenlos zu halten. Siehe <a href="${privUrl}">Datenschutz</a>.`
+            `HolidayMaximizer berechnet Ihren Urlaub lokal im Browser, ohne persönliche Daten zu übertragen. Mit Ihrer Zustimmung zeigt unser Werbepartner (Adsterra) Banner an, um diesen Rechner kostenlos zu halten. Siehe <a href="${privUrl}">Datenschutz</a>.`,
+            `HolidayMaximizer calcula tus puentes localmente sin enviar tus fechas personales. Con tu consentimiento, nuestro socio publicitario (Adsterra) muestra banners para mantener gratuita esta herramienta. Ver <a href="${privUrl}">Política de privacidad</a>.`
           )}</p>
           <div class="consent-actions">
-            <button type="button" class="btn consent-btn-accept" id="consent-accept">${tStr('Accept advertising cookies', 'Accepter les bannières publicitaires', 'Werbebanner akzeptieren')}</button>
-            <button type="button" class="btn consent-btn-decline" id="consent-decline">${tStr('Essential only (no ads)', 'Essentiels uniquement (sans pub)', 'Nur notwendige (ohne Werbung)')}</button>
+            <button type="button" class="btn consent-btn-accept" id="consent-accept">${tStr('Accept advertising cookies', 'Accepter les bannières publicitaires', 'Werbebanner akzeptieren', 'Aceptar cookies publicitarias')}</button>
+            <button type="button" class="btn consent-btn-decline" id="consent-decline">${tStr('Essential only (no ads)', 'Essentiels uniquement (sans pub)', 'Nur notwendige (ohne Werbung)', 'Solo esenciales (sin anuncios)')}</button>
           </div>
         </div>
       `;
@@ -1677,6 +1742,29 @@ function setupContactForm() {
   });
 }
 
+function setupStaticGuideActions() {
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('button[data-guide-share]');
+    if (!btn) return;
+    const mode = btn.dataset.guideShare;
+    const summary = btn.dataset.shareSummary || document.title;
+    const cc = btn.dataset.shareCc || '';
+    const pageUrl = window.location.href.split('#')[0];
+    const fullText = `${summary}\n${pageUrl}`;
+    trackAggregateEvent('share_plan', { countryPage: cc });
+    if (mode === 'whatsapp') {
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(fullText)}`, '_blank', 'noopener');
+    } else if (mode === 'linkedin') {
+      window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`, '_blank', 'noopener');
+    } else if (mode === 'copy') {
+      try {
+        await navigator.clipboard.writeText(fullText);
+      } catch (_) {}
+      flashBtnText(btn, tStr('✓ Cheat-sheet copied!', '✓ Mémo copié !', '✓ Spickzettel kopiert!', '✓ ¡Resumen copiado!'));
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   HM.lang = document.documentElement.lang || 'en';
   setupNav();
@@ -1684,6 +1772,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initReturnUseTracking();
   initConsentAndAds();
   setupContactForm();
+  setupStaticGuideActions();
   if (!document.querySelector('#plannerForm')) return;
   trackAggregateEvent('planner_loaded');
   setupResultActions();

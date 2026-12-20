@@ -1,6 +1,105 @@
 {
   "updatedAt": "2026-12-20",
-  "pages": {},
+  "activeSeasonalFocusYear": 2027,
   "promotedCountries": [],
-  "activeSeasonalFocusYear": 2027
+  "pages": {
+    "/": {
+      "title": "2027 Bank Holiday Dates & Leave Maximizer: Double Days Off",
+      "description": "Free 2027 annual leave & PTO maximizer: see official bank holiday dates, bridge weekends on a 12-month calendar, toggle company closures & export .ics."
+    },
+    "/fr/": {
+      "title": "Ponts 2027 & Calendrier Jours Fériés : Doublez vos Congés",
+      "description": "Calculateur gratuit des Ponts 2027 : combinez jours fériés, RTT et week-ends sur 12 mois pour doubler vos jours de repos avec export calendrier .ics."
+    },
+    "/country/ie/": {
+      "title": "How to Maximise Annual Leave Ireland 2027 (20d → 45d Off)",
+      "description": "Maximise annual leave in Ireland in 2027: turn 20 days into 45 days off (2.25×) across all 10 Irish bank holidays. Exact dates to book + .ics export.",
+      "extraFaqs": [
+        {
+          "q": "How do you maximise annual leave in Ireland in 2027?",
+          "a": "Book 4 leave days after St Brigid's Day (2–5 Feb), 2–4 days around St Patrick's Day (15–19 Mar), 4 days after Easter Monday (30 Mar–2 Apr), and 4 days after the May, June, August and October Monday bank holidays to turn 20 leave days into 45 days off."
+        }
+      ]
+    },
+    "/country/gb/": {
+      "title": "UK Bank Holiday Dates 2027 & Leave Hacks (19d → 47d Off)",
+      "description": "All 2027 UK bank holiday dates (England, Wales, Scotland & NI) + exact leave days to book: turn 19 annual leave days into 47 days off (2.47×) in 2027.",
+      "extraFaqs": [
+        {
+          "q": "What are the UK bank holiday dates in 2027 for maximizing leave?",
+          "a": "England and Wales have 8 bank holidays in 2027: 1 Jan, Good Friday 26 Mar, Easter Monday 29 Mar, 3 May, 31 May, 30 Aug, plus substitute Christmas/Boxing Day bank holidays on Monday 27 Dec and Tuesday 28 Dec 2027."
+        }
+      ]
+    },
+    "/country/nl/": {
+      "title": "Netherlands Bank Holidays & Brugdagen 2027 (13d → 32d Off)",
+      "description": "Official 2027 Netherlands public holidays (Feestdagen) & Brugdagen planner: turn 13 leave days into 32 days off around King's Day, 5 May & Ascension.",
+      "extraFaqs": [
+        {
+          "q": "Which bank holidays and Brugdagen give the most days off in the Netherlands in 2027?",
+          "a": "King's Day (Tuesday 27 April 2027 — book Monday 26 April for 4 days off), Liberation Day & Ascension Day (Wednesday 5 May & Thursday 6 May — book 3–4 & 7 May for 9 days off), and Whit Monday (17 May) offer the highest 2027 Dutch multipliers."
+        }
+      ]
+    },
+    "/country/be/": {
+      "title": "Belgium Holidays, Ponts & Brugdagen 2027 (18d → 44d Off)",
+      "description": "Belgium 2027 public holidays, Ponts & Brugdagen calculator: turn 18 leave days into 44 days off (2.44×) + toggle weekend replacement days in 1 click."
+    },
+    "/country/de/": {
+      "title": "Germany Brückentage 2027 & Holiday Dates (20d → 43d Off)",
+      "description": "Germany Brückentage 2027 planner across Bavaria, NRW, Berlin & all Bundesländer: turn 20 vacation days into 43+ days off with free .ics calendar export."
+    },
+    "/country/at/": {
+      "title": "Austria Fenstertage & Holidays 2027: Turn 19d Into 50d Off",
+      "description": "Austria 2027 Fenstertage & public holidays guide: turn 19 leave days into 50 days off (2.63×) using all 13 statutory Austrian holidays + .ics export."
+    },
+    "/country/us/": {
+      "title": "US Federal Holiday Dates 2027: Maximize PTO (18d → 45d Off)",
+      "description": "How to maximize PTO in 2027 using all 11 US federal holiday dates: turn 18 PTO days into 45 days off (2.50×), toggle Black Friday & export to calendar."
+    },
+    "/country/ca/": {
+      "title": "Canada Stat Holiday Dates 2027: Turn 19d Into 49d Off",
+      "description": "Maximize Canadian vacation & PTO in 2027: turn 19 days into 49 days off (2.58×) across federal & provincial stat holidays (ON, QC, BC, AB) + .ics export."
+    },
+    "/country/au/": {
+      "title": "Australia Public Holiday Dates 2027: 20d Leave → 48d Off",
+      "description": "2027 Australia public holiday dates & annual leave hacks (NSW, VIC, QLD): turn 20 leave days into 48 days off around Australia Day, Easter & Christmas."
+    },
+    "/country/jp/": {
+      "title": "Golden Week 2027 Japan Dates & PTO Hacks (20d → 58d Off)",
+      "description": "Golden Week 2027 Japan dates (29 Apr–5 May: book 30 Apr for 7 days off, or 3 days for 11 off!) + full 2027 Japanese national holiday calendar & planner.",
+      "extraFaqs": [
+        {
+          "q": "What are the Golden Week 2027 dates in Japan and best days to take off?",
+          "a": "In 2027, Showa Day falls on Thursday 29 April, followed by Constitution Memorial Day (3 May), Greenery Day (4 May) and Children's Day (5 May). Booking Friday 30 April gives 7 consecutive days off (29 Apr–5 May), and adding Thursday 6 May and Friday 7 May gives an 11-day Golden Week break for just 3 leave days."
+        }
+      ]
+    },
+    "/country/es/": {
+      "title": "Spain Public Holidays, Days Off & Puentes 2027 (19d → 46d)",
+      "description": "Spain 2027 public holidays (BOE), Macropuente de Diciembre & days off planner: turn 19 vacation days into 46 days off + select your Autonomous Community.",
+      "extraFaqs": [
+        {
+          "q": "What are the best Spain days off and Puentes in 2027?",
+          "a": "Top 2027 bridges in Spain include Epiphany (Wednesday 6 January), Good Friday (26 March), Fiesta Nacional (Tuesday 12 October), All Saints' Day (Monday 1 November), and the December Macropuente (Monday 6 December & Wednesday 8 December — book Tuesday 7 December for 5 days off)."
+        }
+      ]
+    },
+    "/country/pt/": {
+      "title": "Portugal Public Holidays & Pontes 2027 (20d → 49d Off)",
+      "description": "Maximize annual leave in Portugal in 2027: all 13 mandatory Feriados Nacionais, Thursday Pontes (27 May & 10 June), 22-day statutory rules & .ics export."
+    },
+    "/country/pl/": {
+      "title": "Poland Public Holidays & Long Weekends 2027 (20d → 50d Off)",
+      "description": "Poland 2027 Długie Weekendy planner including statutory Dec 24 Wigilia & Saturday lieu-day rules: turn 20 leave days into 50 days off (2.50×)."
+    },
+    "/country/se/": {
+      "title": "Sweden Klämdagar & Red Days 2027: Turn 16d Into 35d Off",
+      "description": "Sweden 2027 public holidays (röda dagar) & Klämdagar leave planner: turn 16 vacation days into 35 days off around Trettondedag jul, Easter & Ascension."
+    },
+    "/country/no/": {
+      "title": "Norway Holidays, Ferieloven & Inneklemte Dager 2027",
+      "description": "Norway 2027 public holidays, Ferieloven leave rules & inneklemte dager planner: turn 15 vacation days into 34 days off across Easter & May 2027."
+    }
+  }
 }

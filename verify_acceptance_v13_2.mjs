@@ -172,6 +172,11 @@ async function runNumericalAndBoundaryChecks() {
   assert(sct2027Regional.includes('rel="canonical" href="https://holidaymaximizer.com/united-kingdom-scotland/2027/"'), 'Multi-region /united-kingdom-scotland/2027/ must stay self-canonical');
   const deDeHtml = await fs.readFile(path.join(ROOT, 'de', 'country', 'de', 'index.html'), 'utf8');
   assert(deDeHtml.includes('hreflang="de" href="https://holidaymaximizer.com/de/country/de/"'), '/de/country/de/ must include reciprocal German hreflang');
+  const esEsHtml = await fs.readFile(path.join(ROOT, 'es', 'country', 'es', 'index.html'), 'utf8');
+  assert(esEsHtml.includes('hreflang="es" href="https://holidaymaximizer.com/es/country/es/"'), '/es/country/es/ must include reciprocal Spanish hreflang');
+  assert(esEsHtml.includes('data-guide-share="whatsapp"'), 'Flagship guides must render above-the-fold WhatsApp viral share strip');
+  const enEsHtml = await fs.readFile(path.join(ROOT, 'country', 'es', 'index.html'), 'utf8');
+  assert(enEsHtml.includes('hreflang="es" href="https://holidaymaximizer.com/es/country/es/"'), '/country/es/ must reciprocate Spanish hreflang');
 
   // 8. Website email address audit (all public contact addresses must use @holidaymaximizer.com, never legacy @kattegatstudio.dk)
   for (const rel of ['contact/index.html', 'fr/contact/index.html', 'privacy/index.html', 'fr/privacy/index.html', 'legal/index.html', 'fr/legal/index.html', 'about/index.html', 'fr/about/index.html', 'sources/index.html', 'fr/sources/index.html']) {

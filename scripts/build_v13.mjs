@@ -404,18 +404,21 @@ async function walkHtml(dir) {
 }
 
 const esc = s => String(s || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const fmtDate = (s, lang = 'en') => new Date(s + 'T12:00:00').toLocaleDateString(lang === 'fr' ? 'fr-FR' : lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const fmtWeekday = (s, lang = 'en') => new Date(s + 'T12:00:00').toLocaleDateString(lang === 'fr' ? 'fr-FR' : lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'long' });
+const fmtDate = (s, lang = 'en') => new Date(s + 'T12:00:00').toLocaleDateString(lang === 'fr' ? 'fr-FR' : lang === 'de' ? 'de-DE' : lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtWeekday = (s, lang = 'en') => new Date(s + 'T12:00:00').toLocaleDateString(lang === 'fr' ? 'fr-FR' : lang === 'de' ? 'de-DE' : lang === 'es' ? 'es-ES' : 'en-GB', { weekday: 'long' });
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const shortHash = content => crypto.createHash('sha256').update(content).digest('hex').slice(0, 8);
 
-function buildHreflangTags(ccLower, hasDe = false) {
+function buildHreflangTags(ccLower, hasDe = false, hasEs = false) {
   const tags = [
     `<link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/country/${ccLower}/"/>`,
     `<link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/country/${ccLower}/"/>`
   ];
   if (hasDe) {
     tags.push(`<link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/country/${ccLower}/"/>`);
+  }
+  if (hasEs) {
+    tags.push(`<link rel="alternate" hreflang="es" href="https://holidaymaximizer.com/es/country/${ccLower}/"/>`);
   }
   tags.push(`<link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/country/${ccLower}/"/>`);
   return tags.join('');
@@ -516,6 +519,12 @@ body.has-consent-banner{padding-bottom:130px}
 .chip-btn.primary:hover{background:#215440}
 .chip-btn.referral-link{background:#fff8f3;border-color:#f0cbb4;color:#7a3410}
 .chip-btn.referral-link:hover{background:#ffefe5}
+.chip-btn.whatsapp-btn{background:#ecfdf5;border-color:#86efac;color:#14532d}
+.chip-btn.whatsapp-btn:hover{background:#dcfce7;border-color:#4ade80}
+.guide-share-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.hero-region-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 6px;font-size:12.5px}
+.hero-region-pills a{padding:5px 11px;border-radius:999px;background:#ffffff;border:1px solid #cbd9cf;color:#173c2e;text-decoration:none;font-weight:750}
+.hero-region-pills a:hover{background:#173c2e;color:#ffffff;border-color:#173c2e}
 .hr-summary-box{margin-top:12px;border-top:1px solid #dce5dd;padding-top:10px;font-size:13px}
 .hr-summary-box summary{cursor:pointer;font-weight:750;color:#173c2e}
 .hr-summary-pre{background:#fff;border:1px solid #d5e0d7;border-radius:10px;padding:12px;margin-top:8px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;color:#1e2d24}
@@ -531,13 +540,13 @@ body.has-consent-banner{padding-bottom:130px}
 .ad-slot.ad-active.ad-size-320{min-height:76px}
 .ad-slot.ad-active.ad-size-300{min-height:276px}
 .ad-slot-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#76837b;margin-bottom:6px;font-weight:700}
-.consent-banner{position:fixed;bottom:0;left:0;right:0;z-index:99;background:#173c2e;color:#fff;border-top:2px solid #2e6950;padding:16px 0;box-shadow:0 -12px 32px rgba(0,0,0,.22)}
+.consent-banner{position:fixed;bottom:0;left:0;right:0;z-index:99;background:#112e23;color:#fff;border-top:3px solid #f59e0b;padding:16px 0;box-shadow:0 -14px 36px rgba(0,0,0,.32)}
 .consent-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.consent-text{margin:0;font-size:13px;line-height:1.5;color:#e3efe8;max-width:780px}
-.consent-text a{color:#ffd5c2;text-decoration:underline}
+.consent-text{margin:0;font-size:13.5px;line-height:1.5;color:#f0fdf4;max-width:760px}
+.consent-text a{color:#fde68a;text-decoration:underline;font-weight:700}
 .consent-actions{display:flex;gap:10px;flex-wrap:wrap;flex:0 0 auto}
-.consent-btn-accept{width:auto;min-height:40px;padding:9px 16px;font-size:13px;background:#f1783e}
-.consent-btn-decline{width:auto;min-height:40px;padding:9px 16px;font-size:13px;background:transparent;border:1px solid #8ab09d;box-shadow:none}
+.consent-btn-accept{width:auto;min-height:42px;padding:10px 18px;font-size:13.5px;font-weight:800;background:#f1783e;color:#fff}
+.consent-btn-decline{width:auto;min-height:42px;padding:10px 18px;font-size:13.5px;font-weight:700;background:rgba(255,255,255,.08);color:#fff;border:1.5px solid #a7d7bf;box-shadow:none}
 @media(max-width:960px){.mc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.mc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.annual-plan-top{display:block}.consent-inner{flex-direction:column;align-items:stretch}.consent-actions button{width:100%}}
 @media(max-width:380px){.mc-grid{grid-template-columns:1fr}.wrap{padding:0 12px}.ad-slot{margin:16px -12px}}
@@ -602,20 +611,41 @@ body.has-consent-banner{padding-bottom:130px}
   function renderStaticTripCard(t, lang = 'en') {
     const fr = lang === 'fr';
     const de = lang === 'de';
+    const es = lang === 'es';
     const leaveDates = t.days.filter(x => x.type === 'work').map(x => fmtDate(iso(x.date), lang)).join('; ');
     const usedHols = t.days.filter(x => x.type === 'holiday').map(x => `${esc(x.name)} (${fmtDate(iso(x.date), lang)})`).join('; ');
     const retDate = t.returnDate ? fmtDate(iso(t.returnDate), lang) : '';
-    const yearSplit = Object.entries(t.leaveByYear || {}).map(([y, c]) => `${c} ${fr ? 'en' : 'in'} ${y}`).join(' + ');
+    const yearSplit = Object.entries(t.leaveByYear || {}).map(([y, c]) => `${c} ${fr || es ? 'en' : 'in'} ${y}`).join(' + ');
     const hasCrossYearLeave = Object.keys(t.leaveByYear || {}).length > 1 || t.crossesPrev || t.crossesNext;
     const h3Text = fr
       ? `${t.leave} jour${t.leave === 1 ? '' : 's'} posé${t.leave === 1 ? '' : 's'} → ${t.total} jours de repos consécutifs`
       : de
         ? `${t.leave} Urlaubstag${t.leave === 1 ? '' : 'e'} → ${t.total} freie Tage am Stück`
-        : `${t.leave} leave ${t.leave === 1 ? 'day' : 'days'} → ${t.total} consecutive days off`;
-    const multLabel = fr ? 'multiplicateur' : de ? 'Effizienz-Faktor' : 'multiplier';
-    const bookPill = fr ? `Poser ${t.leave} jour${t.leave === 1 ? '' : 's'}` : de ? `${t.leave} Urlaubstag${t.leave === 1 ? '' : 'e'}` : `Book ${t.leave} leave ${t.leave === 1 ? 'day' : 'days'}`;
-    const holPill = fr ? `${t.hol} jour${t.hol === 1 ? '' : 's'} férié${t.hol === 1 ? '' : 's'} ouvré${t.hol === 1 ? '' : 's'}` : de ? `${t.hol} Werktags-Feiertag${t.hol === 1 ? '' : 'e'}` : `${t.hol} workday public ${t.hol === 1 ? 'holiday' : 'holidays'}`;
-    const restPill = fr ? `${t.weekend} jours de week-end (Sam–Dim)` : de ? `${t.weekend} Wochenendtage (Sa–So)` : `${t.weekend} weekend days (Sat–Sun)`;
+        : es
+          ? `${t.leave} día${t.leave === 1 ? '' : 's'} de vacaciones → ${t.total} días libres seguidos`
+          : `${t.leave} leave ${t.leave === 1 ? 'day' : 'days'} → ${t.total} consecutive days off`;
+    const multLabel = fr ? 'multiplicateur' : de ? 'Effizienz-Faktor' : es ? 'multiplicador' : 'multiplier';
+    const bookPill = fr
+      ? `Poser ${t.leave} jour${t.leave === 1 ? '' : 's'}`
+      : de
+        ? `${t.leave} Urlaubstag${t.leave === 1 ? '' : 'e'}`
+        : es
+          ? `Pedir ${t.leave} día${t.leave === 1 ? '' : 's'}`
+          : `Book ${t.leave} leave ${t.leave === 1 ? 'day' : 'days'}`;
+    const holPill = fr
+      ? `${t.hol} jour${t.hol === 1 ? '' : 's'} férié${t.hol === 1 ? '' : 's'} ouvré${t.hol === 1 ? '' : 's'}`
+      : de
+        ? `${t.hol} Werktags-Feiertag${t.hol === 1 ? '' : 'e'}`
+        : es
+          ? `${t.hol} festivo${t.hol === 1 ? '' : 's'} entre semana`
+          : `${t.hol} workday public ${t.hol === 1 ? 'holiday' : 'holidays'}`;
+    const restPill = fr
+      ? `${t.weekend} jours de week-end (Sam–Dim)`
+      : de
+        ? `${t.weekend} Wochenendtage (Sa–So)`
+        : es
+          ? `${t.weekend} días de fin de semana (Sáb–Dom)`
+          : `${t.weekend} weekend days (Sat–Sun)`;
 
     return `<article class="trip-card">
       <div class="trip-top">
@@ -629,11 +659,35 @@ body.has-consent-banner{padding-bottom:130px}
         <span class="pill orange">${bookPill}</span>
         <span class="pill green">${holPill}</span>
         <span class="pill">${restPill}</span>
-        ${hasCrossYearLeave ? `<span class="pill">${fr ? `Exercice : ${yearSplit}` : de ? `Urlaubsjahr: ${yearSplit}` : `Leave year: ${yearSplit}`}</span>` : ''}
+        ${hasCrossYearLeave ? `<span class="pill">${fr ? `Exercice : ${yearSplit}` : de ? `Urlaubsjahr: ${yearSplit}` : es ? `Año de devengo: ${yearSplit}` : `Leave year: ${yearSplit}`}</span>` : ''}
       </div>
-      <p class="book-dates"><strong>${fr ? 'Jours ouvrés à poser :' : de ? 'Einzureichende Urlaubstage:' : 'Request leave on:'}</strong> ${leaveDates}.${retDate ? ` <strong>${fr ? 'Reprise du travail :' : de ? 'Erster Arbeitstag danach:' : 'Return to work:'}</strong> ${retDate}.` : ''}</p>
-      <p><strong>${fr ? 'Jours fériés utilisés :' : de ? 'Genutzte Feiertage:' : 'Holidays used:'}</strong> ${usedHols}.</p>
+      <p class="book-dates"><strong>${fr ? 'Jours ouvrés à poser :' : de ? 'Einzureichende Urlaubstage:' : es ? 'Días laborables a pedir:' : 'Request leave on:'}</strong> ${leaveDates}.${retDate ? ` <strong>${fr ? 'Reprise du travail :' : de ? 'Erster Arbeitstag danach:' : es ? 'Vuelta al trabajo:' : 'Return to work:'}</strong> ${retDate}.` : ''}</p>
+      <p><strong>${fr ? 'Jours fériés utilisés :' : de ? 'Genutzte Feiertage:' : es ? 'Festivos aprovechados:' : 'Holidays used:'}</strong> ${usedHols}.</p>
     </article>`;
+  }
+
+  function renderGuideViralShareBar(countryLabel, plan20, cc, lang = 'en') {
+    const summary = lang === 'fr'
+      ? `🗓️ Ponts 2027 (${countryLabel}) : comment transformer ${plan20.usedLeave} jours posés en ${plan20.totalOff} jours de repos (${plan20.multiplier.toFixed(2)}×) — dates exactes :`
+      : lang === 'de'
+        ? `🗓️ Brückentage 2027 (${countryLabel}): Aus ${plan20.usedLeave} Urlaubstagen ${plan20.totalOff} freie Tage machen (${plan20.multiplier.toFixed(2)}×) — alle Termine:`
+        : lang === 'es'
+          ? `🗓️ Puentes 2027 (${countryLabel}): Cómo convertir ${plan20.usedLeave} días de vacaciones en ${plan20.totalOff} días libres (${plan20.multiplier.toFixed(2)}×) — fechas exactas:`
+          : `🗓️ ${countryLabel} 2027 Holiday Hack: How to turn ${plan20.usedLeave} leave days into ${plan20.totalOff} days off (${plan20.multiplier.toFixed(2)}×) — exact dates:`;
+    const waLabel = lang === 'fr' ? '🟢 Partager sur WhatsApp' : lang === 'de' ? '🟢 Per WhatsApp teilen' : lang === 'es' ? '🟢 Compartir por WhatsApp' : '🟢 Share to WhatsApp';
+    const copyLabel = lang === 'fr' ? '💬 Copier mémo collègues' : lang === 'de' ? '💬 Team-Spickzettel kopieren' : lang === 'es' ? '💬 Copiar resumen compañeros' : '💬 Copy coworker cheat-sheet';
+    return `<div class="guide-share-strip">
+      <button type="button" class="chip-btn whatsapp-btn" data-guide-share="whatsapp" data-share-cc="${esc(cc)}" data-share-summary="${esc(summary)}">${waLabel}</button>
+      <button type="button" class="chip-btn" data-guide-share="copy" data-share-cc="${esc(cc)}" data-share-summary="${esc(summary)}">${copyLabel}</button>
+      <button type="button" class="chip-btn" data-guide-share="linkedin" data-share-cc="${esc(cc)}" data-share-summary="${esc(summary)}">💼 LinkedIn</button>
+    </div>`;
+  }
+
+  function renderHeroRegionalQuickPills(cc, lang = 'en') {
+    const multiRegs = Object.entries(REGION_SLUGS).filter(([k]) => SELF_CANONICAL_2027_REGIONS.has(k) && (k === cc || k.startsWith(cc + '-')));
+    if (!multiRegs.length) return '';
+    const lead = lang === 'fr' ? 'Calendriers régionaux 2027 :' : lang === 'de' ? 'Bundesländer 2027 direkt öffnen:' : '2027 regional calendars:';
+    return `<nav class="hero-region-pills" aria-label="${lead}"><strong>${lead}</strong>${multiRegs.map(([k, slug]) => `<a href="/${slug}/2027/">${esc(data.locales[k]?.label || k)} 2027</a>`).join('')}</nav>`;
   }
 
   function renderRegionalComparisonTable(cc, lang = 'en') {
@@ -723,6 +777,7 @@ body.has-consent-banner{padding-bottom:130px}
   for (const [cc, v] of Object.entries(FLAGSHIP_CFG)) {
     const ccLower = cc.toLowerCase();
     const hasDe = DACH_DE_COUNTRIES.has(cc);
+    const hasEs = cc === 'ES';
     const lv = verifiedLeave[cc];
     const bestEn = [[3, 5], [6, 9], [10, 16]].flatMap(([min, max]) =>
       calcTrips(v.key, 2027, 20, min, max, 'en').filter(t => t.start.getFullYear() === 2027 && t.end.getFullYear() === 2027).slice(0, 1)
@@ -805,7 +860,9 @@ body.has-consent-banner{padding-bottom:130px}
           <p class="section-intro">Turn <strong>${annualEn[1].usedLeave} leave days into ${annualEn[1].totalOff} days off (${annualEn[1].multiplier.toFixed(2)}×)</strong> in 2027 — exact workdays to request, verified public holidays, and non-overlapping 10-day vs. 20-day annual schedules.</p>
           <p>${esc(v.focus)}</p>
           <div class="country-note"><strong>Statutory leave, public holidays &amp; local rules:</strong> ${esc(v.note)}</div>
-          <p><a class="btn" href="${plannerLinkEn}">Interactive 12-month ${v.name} 2027 planner + .ics export →</a>${hasDe ? ` <a class="chip-btn" style="margin-left:8px" href="/de/country/${ccLower}/">🇩🇪 Auf Deutsch (${esc(v.nameDe)}) →</a>` : ''}</p>
+          <p><a class="btn" href="${plannerLinkEn}">Interactive 12-month ${v.name} 2027 planner + .ics export →</a>${hasDe ? ` <a class="chip-btn" style="margin-left:8px" href="/de/country/${ccLower}/">🇩🇪 Auf Deutsch (${esc(v.nameDe)}) →</a>` : ''}${hasEs ? ` <a class="chip-btn" style="margin-left:8px" href="/es/country/es/">🇪🇸 En Español (España 2027) →</a>` : ''}</p>
+          ${renderGuideViralShareBar(v.name, annualEn[1], cc, 'en')}
+          ${renderHeroRegionalQuickPills(cc, 'en')}
           <p class="method-note">Calculations verified ${TODAY}. Default examples below assume a Monday–Friday workweek (Saturday–Sunday rest days) and that listed public holidays are non-working days; use the interactive planner to switch to a 4-day Mon–Thu, Sun–Thu or Tue–Sat workweek or toggle custom company days.</p>
         </div>
       </section>
@@ -856,9 +913,11 @@ body.has-consent-banner{padding-bottom:130px}
       h = h.replace(/<meta[^>]*name="robots"[^>]*>/g, '');
       h = h.replace(/<link[^>]*hreflang=[^>]*>/g, '');
       h = h.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
-      h = h.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1${buildHreflangTags(ccLower, hasDe)}<script type="application/ld+json">${JSON.stringify(schemaEn)}</script>`);
+      h = h.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1${buildHreflangTags(ccLower, hasDe, hasEs)}<script type="application/ld+json">${JSON.stringify(schemaEn)}</script>`);
       if (hasDe) {
         h = h.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/country/${ccLower}/">EN</a><a href="/fr/country/${ccLower}/">FR</a><a href="/de/country/${ccLower}/">DE</a></div>`);
+      } else if (hasEs) {
+        h = h.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/country/${ccLower}/">EN</a><a href="/fr/country/${ccLower}/">FR</a><a href="/es/country/${ccLower}/">ES</a></div>`);
       }
       h = h.replace(/<main[^>]*>[\s\S]*?<\/main>/, mainHtml);
       h = h.replace(/<title>.*?<\/title>/, `<title>${esc(titleEn)}</title>`);
@@ -929,7 +988,9 @@ body.has-consent-banner{padding-bottom:130px}
           <p class="section-intro">Transformez <strong>${annualFr[1].usedLeave} jours posés en ${annualFr[1].totalOff} jours de repos (${annualFr[1].multiplier.toFixed(2)}×)</strong> : calendrier des jours fériés 2027 et plannings annuels sans chevauchement (10 jours vs 20 jours).</p>
           <p>${esc(v.focusFr)}</p>
           <div class="country-note"><strong>Congé légal, jours fériés et règles locales :</strong> ${esc(v.noteFr)}</div>
-          <p><a class="btn" href="${plannerLinkFr}">Ouvrir le calendrier visuel 12 mois (${v.nameFr} 2027) →</a></p>
+          <p><a class="btn" href="${plannerLinkFr}">Ouvrir le calendrier visuel 12 mois (${v.nameFr} 2027) →</a>${hasEs ? ` <a class="chip-btn" style="margin-left:8px" href="/es/country/es/">🇪🇸 En Español →</a>` : ''}</p>
+          ${renderGuideViralShareBar(v.nameFr, annualFr[1], cc, 'fr')}
+          ${renderHeroRegionalQuickPills(cc, 'fr')}
           <p class="method-note">Calculs vérifiés le ${TODAY}. Ces exemples reposent sur une semaine du lundi au vendredi (repos samedi–dimanche) ; utilisez le planificateur pour passer à une semaine de 4 jours (Lun–Jeu), Dim–Jeu, Mar–Sam ou activer vos RTT/jours offerts.</p>
         </div>
       </section>
@@ -980,9 +1041,11 @@ body.has-consent-banner{padding-bottom:130px}
       hf = hf.replace(/<meta[^>]*name="robots"[^>]*>/g, '');
       hf = hf.replace(/<link[^>]*hreflang=[^>]*>/g, '');
       hf = hf.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
-      hf = hf.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1${buildHreflangTags(ccLower, hasDe)}<script type="application/ld+json">${JSON.stringify(schemaFr)}</script>`);
+      hf = hf.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1${buildHreflangTags(ccLower, hasDe, hasEs)}<script type="application/ld+json">${JSON.stringify(schemaFr)}</script>`);
       if (hasDe) {
         hf = hf.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/country/${ccLower}/">EN</a><a href="/fr/country/${ccLower}/">FR</a><a href="/de/country/${ccLower}/">DE</a></div>`);
+      } else if (hasEs) {
+        hf = hf.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/country/${ccLower}/">EN</a><a href="/fr/country/${ccLower}/">FR</a><a href="/es/country/${ccLower}/">ES</a></div>`);
       }
       hf = hf.replace(/<main[^>]*>[\s\S]*?<\/main>/, mainHtmlFr);
       hf = hf.replace(/<title>.*?<\/title>/, `<title>${esc(titleFr)}</title>`);
@@ -1077,6 +1140,8 @@ ${buildHreflangTags(ccLower, true)}
       <p>${esc(v.focusDe)}</p>
       <div class="country-note"><strong>Gesetzlicher Urlaub, Feiertage &amp; Sonderregeln:</strong> ${esc(v.noteDe)}</div>
       <p><a class="btn" href="${plannerLinkDe}">${esc(v.nameDe)} 2027 im interaktiven 12-Monats-Kalender öffnen →</a></p>
+      ${renderGuideViralShareBar(v.nameDe, annualDe[1], cc, 'de')}
+      ${renderHeroRegionalQuickPills(cc, 'de')}
       <p class="method-note">Berechnungen geprüft am ${TODAY}. Basis ist eine Montag–Freitag-Arbeitswoche (Samstag–Sonntag frei); im Rechner können Sie auf eine 4-Tage-Woche (Mo–Do) wechseln oder Heiligabend/Silvester als freie Firmentage markieren.</p>
     </div>
   </section>
@@ -1122,6 +1187,146 @@ ${buildHreflangTags(ccLower, true)}
 </body></html>`;
       await fs.writeFile(path.join(deDir, 'index.html'), deHtml);
     }
+
+    // 3c-es. Native Spanish Flagship Guide (/es/country/es/) to capture Spain's 1,555+ GSC monthly impressions!
+    if (hasEs) {
+      const esDir = path.join(ROOT, 'es', 'country', 'es');
+      await fs.mkdir(esDir, { recursive: true });
+      const bestEs = [[3, 5], [6, 9], [10, 16]].flatMap(([min, max]) =>
+        calcTrips(v.key, 2027, 20, min, max, 'es').filter(t => t.start.getFullYear() === 2027 && t.end.getFullYear() === 2027).slice(0, 1)
+      );
+      const yearEndEs = calcTrips(v.key, 2027, 10, 6, 16, 'es').filter(t => t.start.getMonth() === 11 && t.start.getFullYear() === 2027)[0];
+      const annualEs = [10, 20].map(budget => calcAnnualPlan(v.key, 2027, budget, 'es'));
+      const pageUrlEs = 'https://holidaymaximizer.com/es/country/es/';
+      const titleEs = `Puentes 2027 España: Convierte ${annualEs[1].usedLeave} Días en ${annualEs[1].totalOff} Libres (BOE)`;
+      const descEs = `Calendario laboral España 2027 (BOE) y calculadora de Puentes 2027: transforma ${annualEs[1].usedLeave} días de vacaciones en ${annualEs[1].totalOff} días libres (${annualEs[1].multiplier.toFixed(2)}×), Macropuente de Diciembre y exportar .ics.`;
+      const faqsEs = [
+        {
+          q: '¿Cuáles son los mejores puentes de 2027 en España para pedir vacaciones?',
+          a: `Con un presupuesto de 20 días laborables (jornada lunes–viernes), el plan anual sin solapamientos combina ${annualEs[1].picks.length} periodos para conseguir ${annualEs[1].totalOff} días libres gastando ${annualEs[1].usedLeave} días de vacaciones (${annualEs[1].multiplier.toFixed(2)}×), destacando Reyes (miércoles 6 de enero), Semana Santa (26 de marzo), el 12 de octubre (martes), Todos los Santos (lunes 1 de noviembre) y el Macropuente de Diciembre (lunes 6 y miércoles 8 de diciembre).`
+        },
+        {
+          q: '¿Cómo funciona el Macropuente de Diciembre 2027 en España?',
+          a: 'En diciembre de 2027, el Día de la Constitución cae en lunes 6 de diciembre y la Inmaculada Concepción en miércoles 8 de diciembre. Pidiendo únicamente el martes 7 de diciembre disfrutas de 5 días libres seguidos (4 al 8 de diciembre), o pidiendo 7, 9 y 10 de diciembre sumas 9 días libres seguidos con solo 3 días de vacaciones.'
+        },
+        {
+          q: '¿Cuántos días de vacaciones y festivos corresponden en España en 2027?',
+          a: 'El Estatuto de los Trabajadores garantiza al menos 30 días naturales de vacaciones pagadas (~22 días laborables en semana de 5 días) más 14 días festivos al año (nacionales BOE, autonómicos y 2 festivos locales). En la calculadora interactiva de 12 meses puedes elegir tu Comunidad Autónoma o marcar Nochebuena (24 dic), Nochevieja (31 dic) y Jueves Santo (25 mar).'
+        }
+      ];
+
+      const schemaEs = {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebPage',
+            name: titleEs,
+            description: descEs,
+            url: pageUrlEs,
+            inLanguage: 'es',
+            dateModified: TODAY
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Calculadora de Puentes 2027', item: 'https://holidaymaximizer.com/es/' },
+              { '@type': 'ListItem', position: 2, name: 'Puentes 2027 España', item: pageUrlEs }
+            ]
+          },
+          {
+            '@type': 'FAQPage',
+            mainEntity: faqsEs.map(item => ({
+              '@type': 'Question',
+              name: item.q,
+              acceptedAnswer: { '@type': 'Answer', text: item.a }
+            }))
+          }
+        ]
+      };
+
+      const esHtml = `<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="google-site-verification" content="${GSC_VERIFICATION_DOMAIN}"/>
+<meta name="google-site-verification" content="${GSC_VERIFICATION_PREFIX}"/>
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/>
+<title>${esc(titleEs)}</title>
+<meta name="description" content="${esc(descEs)}"/>
+<link rel="canonical" href="${pageUrlEs}"/>
+${buildHreflangTags('es', false, true)}
+<meta property="og:title" content="${esc(titleEs)}"/>
+<meta property="og:description" content="${esc(descEs)}"/>
+<meta property="og:type" content="website"/>
+<meta property="og:locale" content="es_ES"/>
+<meta property="og:url" content="${pageUrlEs}"/>
+<meta property="og:site_name" content="HolidayMaximizer"/>
+<meta property="og:image" content="${ogCardUrl}"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:image" content="${ogCardUrl}"/>
+<meta name="theme-color" content="#173c2e"/>
+<link rel="icon" href="/assets/logo.svg"/>
+<link rel="stylesheet" href="/assets/${cssAssetName}"/>
+<script defer src="/assets/${jsAssetName}"></script>
+<script type="application/ld+json">${JSON.stringify(schemaEs)}</script>
+</head><body>
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
+<header class="site-header"><div class="wrap nav"><a class="brand" href="/es/"><span class="brand-mark">✓</span><span>HolidayMaximizer</span></a><nav aria-label="Navegación principal" class="navlinks"><a href="/es/#planner">Calculadora 2027</a><a href="/es/country/es/">España 2027</a><a href="/compare/">Comparar países</a><a href="/ranking/">Ranking mundial</a></nav><button aria-expanded="false" aria-label="Abrir menú" class="menu-toggle" type="button">Menú</button><div class="lang-switch"><a href="/country/es/">EN</a><a href="/fr/country/es/">FR</a><a href="/es/country/es/">ES</a></div></div></header>
+<main id="main-content">
+  <section class="country-hero">
+    <div class="wrap">
+      <nav aria-label="Migas de pan"><a href="/es/">Calculadora de Puentes 2027</a> / España</nav>
+      <p class="eyebrow">Calendario Laboral 2027 · Festivos BOE y Comunidades Autónomas</p>
+      <h1>Puentes 2027 España: Mejores Días para Pedir Vacaciones</h1>
+      <p class="section-intro">Convierte <strong>${annualEs[1].usedLeave} días laborables de vacaciones en ${annualEs[1].totalOff} días libres (${annualEs[1].multiplier.toFixed(2)}×)</strong> en 2027: fechas exactas para solicitar, Macropuente de Diciembre, festivos oficiales BOE y planes anuales de 10 vs. 20 días.</p>
+      <p>El calendario laboral de España en 2027 ofrece un <strong>Macropuente de la Constitución e Inmaculada</strong> excepcional (lunes 6 y miércoles 8 de diciembre festivos: pidiendo solo el martes 7 consigues 5 días seguidos), además del Día de Reyes (miércoles 6 de enero), Viernes Santo (26 de marzo), Fiesta Nacional (martes 12 de octubre) y Todos los Santos (lunes 1 de noviembre).</p>
+      <div class="country-note"><strong>Vacaciones legales y festivos autonómicos:</strong> En España corresponden al menos 30 días naturales (~22 laborables) y 14 festivos anuales (nacionales, autonómicos y 2 locales). Selecciona tu Comunidad Autónoma (Madrid, Cataluña, Andalucía, Comunidad Valenciana, Galicia, País Vasco, Canarias…) o marca el Jueves Santo (25 de marzo), 24 y 31 de diciembre en el calendario interactivo.</div>
+      <p><a class="btn" href="/es/?country=ES&amp;year=2027&amp;leave=20&amp;range=10-16#planner">Abrir España 2027 en el calendario interactivo de 12 meses (.ics) →</a></p>
+      ${renderGuideViralShareBar('España', annualEs[1], 'ES', 'es')}
+      <p class="method-note">Cálculos verificados el ${TODAY} para jornada lunes–viernes (sábado y domingo libres). En la calculadora puedes cambiar a semana de 4 días o activar festivos locales.</p>
+    </div>
+  </section>
+  <section class="section guide-section">
+    <div class="wrap">
+      <h2>Tres puentes y escapadas de máxima eficiencia en 2027 (España)</h2>
+      <p>Compara un puente corto (3–5 días), una semana completa (6–9 días) y unas vacaciones largas (10–16 días).</p>
+      ${bestEs.map(t => renderStaticTripCard(t, 'es')).join('')}
+      <h2>Navidad y Año Nuevo 2027/2028</h2>
+      ${yearEndEs ? renderStaticTripCard(yearEndEs, 'es') : '<p>Como el 25 de diciembre de 2027 y el 1 de enero de 2028 caen en sábado, marca en un clic el 24 o 31 de diciembre (o lunes de traslado autonómico) en el calendario interactivo si tu convenio los concede libres.</p>'}
+      <div class="ad-slot" data-ad-slot="H1"></div>
+      <h2>Planes anuales completos sin solapamientos: 10 días vs. 20 días de vacaciones</h2>
+      <p>A diferencia de las opciones individuales anteriores, estos dos calendarios combinan los mejores puentes de todo 2027 sin ningún solapamiento:</p>
+      ${annualEs.map(plan => `<article class="trip-card">
+        <h3>Presupuesto de ${plan.budget} días laborables → ${plan.totalOff} días libres en total (multiplicador ${plan.multiplier.toFixed(2)}×)</h3>
+        <p><strong>${plan.usedLeave} de ${plan.budget} días utilizados en ${plan.picks.length} puentes sin solapamiento · ${plan.left} día(s) libres restantes para verano · ${plan.totalHol} festivos entre semana aprovechados.</strong></p>
+        <ul>${plan.picks.map(t => `<li><strong>${fmtDate(iso(t.start), 'es')} – ${fmtDate(iso(t.end), 'es')}</strong> (${t.total} días libres pidiendo ${t.leave} día${t.leave === 1 ? '' : 's'}): Solicitar <strong>${t.days.filter(x => x.type === 'work').map(x => fmtDate(iso(x.date), 'es')).join('; ')}</strong>.${t.returnDate ? ` Vuelta al trabajo: ${fmtDate(iso(t.returnDate), 'es')}.` : ''}</li>`).join('')}</ul>
+        <a href="/es/?country=ES&amp;year=2027&amp;leave=${plan.budget}&amp;range=6-9#planner">Abrir este plan de ${plan.budget} días en el calendario visual (exportar .ics o imagen PNG) →</a>
+      </article>`).join('')}
+      <div class="ad-slot" data-ad-slot="M1"></div>
+      <h2>Festivos nacionales de España en 2027 incluidos en el cálculo (BOE)</h2>
+      <p>Tabla de los ${holCount} festivos nacionales comunes del calendario base 2027 (añade tus festivos autonómicos y locales en la calculadora):</p>
+      <div class="table-scroll">
+        <table class="calendar-table">
+          <caption>España · Festivos nacionales 2027 e impacto en jornada Lun–Vie</caption>
+          <thead><tr><th scope="col">Fecha</th><th scope="col">Día</th><th scope="col">Festivo</th><th scope="col">¿Ahorra día laborable (Lun–Vie)?</th></tr></thead>
+          <tbody>${data.holidays[v.key]['2027'].map(x => `<tr><td>${fmtDate(x.date, 'es')}</td><td>${fmtWeekday(x.date, 'es')}</td><td>${esc(x.name)}</td><td>${[0, 6].includes(new Date(x.date + 'T12:00:00').getDay()) ? 'No — cae en fin de semana (salvo traslado autonómico al lunes)' : 'Sí — día entre semana'}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <p>Fuente oficial: <a href="${v.url}" rel="noopener" target="_blank">${esc(v.authority)} ↗</a>.</p>
+      <h2>Preguntas frecuentes sobre los Puentes 2027 en España</h2>
+      <div class="faq-list">
+        ${faqsEs.map(item => `<details><summary>${esc(item.q)}</summary><p>${esc(item.a)}</p></details>`).join('')}
+      </div>
+    </div>
+  </section>
+  <div class="wrap"><div class="ad-slot" data-ad-slot="B1"></div></div>
+</main>
+<footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Calculadora de Puentes y Vacaciones 2027</div></div><div><a href="/es/">Calculadora</a><a href="/es/country/es/">España 2027</a><a href="/privacy/">Privacidad</a><a href="#" data-open-consent>Preferencias de cookies</a><a href="/contact/">Contacto</a><a href="/legal/">Aviso legal</a></div><div class="legal">Herramienta orientativa: confirma siempre los festivos autonómicos/locales y tu convenio colectivo antes de reservar.</div><div class="business-mini">Operado por Kattegat Studio · CVR 46761952</div></div></footer>
+</body></html>`;
+      await fs.writeFile(path.join(esDir, 'index.html'), esHtml);
+    }
   }
 
   console.log('3d. Building Native German Interactive Planner Hub (/de/index.html)...');
@@ -1158,6 +1363,7 @@ ${buildHreflangTags(ccLower, true)}
 <link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/"/>
 <link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/"/>
 <link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/"/>
+<link rel="alternate" hreflang="es" href="https://holidaymaximizer.com/es/"/>
 <link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/"/>
 <meta property="og:title" content="${esc(deHubTitle)}"/>
 <meta property="og:description" content="${esc(deHubDesc)}"/>
@@ -1177,7 +1383,7 @@ ${buildHreflangTags(ccLower, true)}
 <script type="application/ld+json">${JSON.stringify(deHubSchema)}</script>
 </head><body>
 <a class="skip-link" href="#main-content">Zum Inhalt springen</a>
-<header class="site-header"><div class="wrap nav"><a class="brand" href="/de/"><span class="brand-mark">✓</span><span>HolidayMaximizer</span></a><nav aria-label="Hauptnavigation" class="navlinks"><a href="/de/#planner">Brückentage-Rechner</a><a href="/de/country/de/">Deutschland 2027</a><a href="/de/country/at/">Österreich 2027</a><a href="/de/country/ch/">Schweiz 2027</a></nav><button aria-expanded="false" aria-label="Menü öffnen" class="menu-toggle" type="button">Menü</button><div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a></div></div></header>
+<header class="site-header"><div class="wrap nav"><a class="brand" href="/de/"><span class="brand-mark">✓</span><span>HolidayMaximizer</span></a><nav aria-label="Hauptnavigation" class="navlinks"><a href="/de/#planner">Brückentage-Rechner</a><a href="/de/country/de/">Deutschland 2027</a><a href="/de/country/at/">Österreich 2027</a><a href="/de/country/ch/">Schweiz 2027</a></nav><button aria-expanded="false" aria-label="Menü öffnen" class="menu-toggle" type="button">Menü</button><div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a><a href="/es/">ES</a></div></div></header>
 <main id="main-content">
   <section class="utility-first" id="planner">
     <div class="wrap">
@@ -1220,6 +1426,106 @@ ${buildHreflangTags(ccLower, true)}
 <footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Brückentage &amp; Urlaubsplaner 2027</div></div><div><a href="/de/">Rechner</a><a href="/de/country/de/">Deutschland</a><a href="/de/country/at/">Österreich</a><a href="/de/country/ch/">Schweiz</a><a href="/privacy/">Datenschutz</a><a href="#" data-open-consent>Cookie-Einstellungen</a><a href="/contact/">Kontakt</a><a href="/legal/">Impressum</a></div><div class="legal">Planungshilfe: Bitte prüfen Sie Feiertagsdaten und Urlaubsansprüche vor der Buchung.</div><div class="business-mini">Betrieben von Kattegat Studio · CVR 46761952</div></div></footer>
 </body></html>`;
     await fs.writeFile(path.join(deHubDir, 'index.html'), deHubHtml);
+  }
+
+  console.log('3d-es. Building Native Spanish Interactive Planner Hub (/es/index.html)...');
+  {
+    const esHubDir = path.join(ROOT, 'es');
+    await fs.mkdir(esHubDir, { recursive: true });
+    const esHubUrl = 'https://holidaymaximizer.com/es/';
+    const esHubTitle = 'Puentes 2027 y Calculadora de Vacaciones | HolidayMaximizer';
+    const esHubDesc = 'Multiplica tus vacaciones y Puentes 2027 en España (todas las Comunidades Autónomas) y Latinoamérica: calendario visual de 12 meses y exportación .ics gratis.';
+    const esOgUrl = fsSync.existsSync(path.join(ROOT, 'assets', 'og', 'og-es-2027.png'))
+      ? 'https://holidaymaximizer.com/assets/og/og-es-2027.png'
+      : 'https://holidaymaximizer.com/assets/og-card.png';
+    const esHubSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'HolidayMaximizer — Calculadora de Puentes y Vacaciones 2027',
+      url: esHubUrl,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'All',
+      inLanguage: 'es',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' }
+    };
+
+    const esHubHtml = `<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="google-site-verification" content="${GSC_VERIFICATION_DOMAIN}"/>
+<meta name="google-site-verification" content="${GSC_VERIFICATION_PREFIX}"/>
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/>
+<title>${esc(esHubTitle)}</title>
+<meta name="description" content="${esc(esHubDesc)}"/>
+<link rel="canonical" href="${esHubUrl}"/>
+<link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/"/>
+<link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/"/>
+<link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/"/>
+<link rel="alternate" hreflang="es" href="https://holidaymaximizer.com/es/"/>
+<link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/"/>
+<meta property="og:title" content="${esc(esHubTitle)}"/>
+<meta property="og:description" content="${esc(esHubDesc)}"/>
+<meta property="og:type" content="website"/>
+<meta property="og:locale" content="es_ES"/>
+<meta property="og:url" content="${esHubUrl}"/>
+<meta property="og:site_name" content="HolidayMaximizer"/>
+<meta property="og:image" content="${esOgUrl}"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:image" content="${esOgUrl}"/>
+<meta name="theme-color" content="#173c2e"/>
+<link rel="icon" href="/assets/logo.svg"/>
+<link rel="stylesheet" href="/assets/${cssAssetName}"/>
+<script defer src="/assets/${jsAssetName}"></script>
+<script type="application/ld+json">${JSON.stringify(esHubSchema)}</script>
+</head><body>
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
+<header class="site-header"><div class="wrap nav"><a class="brand" href="/es/"><span class="brand-mark">✓</span><span>HolidayMaximizer</span></a><nav aria-label="Navegación principal" class="navlinks"><a href="/es/#planner">Calculadora 2027</a><a href="/es/country/es/">España 2027</a><a href="/compare/">Comparar países</a><a href="/ranking/">Ranking mundial</a></nav><button aria-expanded="false" aria-label="Abrir menú" class="menu-toggle" type="button">Menú</button><div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a><a href="/es/">ES</a></div></div></header>
+<main id="main-content">
+  <section class="utility-first" id="planner">
+    <div class="wrap">
+      <span class="eyebrow">✦ Calculadora de Puentes y Días Libres 2027</span>
+      <h1 class="section-title">Multiplica tus Vacaciones y Puentes 2027</h1>
+      <p class="section-intro">Combina festivos oficiales (BOE y Comunidades Autónomas), fines de semana y días libres de empresa (24 y 31 de diciembre) para conseguir más del doble de días de descanso.</p>
+      <div class="trustline">✓ Festivos por Comunidad Autónoma y país · ✓ Calendario visual interactivo de 12 meses · ✓ Exportación gratuita a Google/Apple/Outlook (.ics)</div>
+      <div class="planner-top">
+        <form class="controls compact" id="plannerForm">
+          <div class="field"><label for="locale">País</label><select data-default="ES" id="locale"></select></div>
+          <div class="field"><label for="region">Comunidad Autónoma / Región</label><select id="region"><option value="">—</option></select><small>Elige Madrid, Cataluña, Andalucía, Comunidad Valenciana, Galicia, País Vasco, Canarias, etc.</small></div>
+          <div class="field"><label for="year">Año</label><select id="year"></select></div>
+          <div class="field"><label for="leave">Días laborables de vacaciones</label><input id="leave" max="90" min="1" type="number" value="22"/></div>
+          <div class="field"><label for="tripRange">Duración deseada por puente</label><select id="tripRange"><option value="3-5">Puente corto (3–5 días)</option><option value="6-9">Una semana (6–9 días)</option><option selected value="10-16">Hasta dos semanas (10–16 días)</option><option value="17-30">Gran viaje (17–30 días)</option><option value="3-30">Todas las combinaciones</option></select><small>Selecciona la duración ideal de tus escapadas.</small></div>
+          <button class="btn" type="submit">Calcular mejores puentes 2027 →</button>
+        </form>
+        <div class="results">
+          <div class="country-note" data-note="Herramienta de planificación: confirma siempre los festivos autonómicos/locales y tu convenio colectivo antes de solicitar tus días." id="countryNote"></div>
+          <div class="results-head"><div><h3 id="resultsTitle">Mejores combinaciones de vacaciones</h3><p id="resultsMeta"></p></div></div>
+          <div aria-busy="false" aria-live="polite" id="results"></div>
+          <div class="legend"><span class="lg-leave">Días de vacaciones a pedir</span><span class="lg-holiday">Festivos entre semana</span><span>Fines de semana</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="wrap"><div class="ad-slot" data-ad-slot="H1"></div></div>
+  <section class="section guide-section">
+    <div class="wrap">
+      <h2>Guía completa de Puentes 2027 en España (BOE)</h2>
+      <p>Consulta el análisis completo con el Macropuente de Diciembre 2027 (6 y 8 de diciembre), Semana Santa y planes anuales sin solapamientos de 10 y 20 días:</p>
+      <nav class="featured-guides" aria-label="Guías de Puentes 2027 en español">
+        <a href="/es/country/es/">🇪🇸 Puentes 2027 España: Calendario Laboral y Mejores Días (19d → 46d)</a>
+        <a href="/country/pt/">🇵🇹 Portugal Pontes e Feriados 2027</a>
+        <a href="/country/it/">🇮🇹 Italia Ponti 2027</a>
+        <a href="/country/fr/">🇫🇷 Francia Ponts 2027</a>
+      </nav>
+    </div>
+  </section>
+  <div class="wrap"><div class="ad-slot" data-ad-slot="B1"></div></div>
+</main>
+<footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Calculadora de Puentes y Vacaciones 2027</div></div><div><a href="/es/">Calculadora</a><a href="/es/country/es/">España 2027</a><a href="/privacy/">Privacidad</a><a href="#" data-open-consent>Preferencias de cookies</a><a href="/contact/">Contacto</a><a href="/legal/">Aviso legal</a></div><div class="legal">Herramienta orientativa: confirma siempre los festivos locales y tu convenio antes de reservar viajes.</div><div class="business-mini">Operado por Kattegat Studio · CVR 46761952</div></div></footer>
+</body></html>`;
+    await fs.writeFile(path.join(esHubDir, 'index.html'), esHubHtml);
   }
 
   console.log('3e. Setting non-worked directory country pages (/country/<iso2>/) to noindex,follow with reciprocal hreflang...');
@@ -1424,12 +1730,14 @@ ${buildHreflangTags(ccLower, true)}
       <div class="trip-card"><h3>4 leave days → 9 consecutive days off (2.25× multiplier)</h3><p>Book <strong>30 March–2 April 2027</strong> (Tuesday–Friday). With Easter Monday on <strong>29 March 2027</strong> and the weekends of 27–28 March and 3–4 April, your break runs <strong>27 March–4 April 2027</strong> (return to work: Monday 5 April 2027).</p><p>9 days = 4 leave days + 1 workday public holiday + 4 weekend days. Good Friday is not assumed off in Ireland because it is not a statutory public holiday. <a href="/country/ie/">See Ireland’s 2027 dates and local rules</a>.</p><a href="/?country=IE&amp;year=2027&amp;leave=4&amp;range=6-9#planner">Open this 4-day Ireland example in the planner →</a></div>
       <h2>Start with a worked 2027 country guide (20 flagship markets)</h2>
       <nav class="featured-guides" aria-label="Detailed 2027 country guides">${Object.entries(FLAGSHIP_CFG).map(([c, v]) => `<a href="/country/${c.toLowerCase()}/">${v.name} 2027</a>`).join('')}</nav>
-      <h2>German DACH Brückentage 2027 Guides</h2>
-      <nav class="featured-guides" aria-label="German Brückentage 2027 guides">
+      <h2>German DACH Brückentage 2027 &amp; Spanish Puentes 2027 Guides</h2>
+      <nav class="featured-guides" aria-label="German and Spanish 2027 guides">
         <a href="/de/">🇩🇪 Brückentage 2027 Rechner</a>
         <a href="/de/country/de/">Deutschland Brückentage 2027</a>
         <a href="/de/country/at/">Österreich Fenstertage 2027</a>
         <a href="/de/country/ch/">Schweiz Brückentage 2027</a>
+        <a href="/es/">🇪🇸 Calculadora de Puentes 2027</a>
+        <a href="/es/country/es/">Puentes 2027 España (BOE)</a>
       </nav>
       <h2>Regional &amp; sub-national 2027 calendars</h2>
       <p>Public holidays differ by nation, state, province or Land in the UK, Germany, Australia, Canada and the US. Open a regional calendar directly:</p>
@@ -1443,8 +1751,8 @@ ${buildHreflangTags(ccLower, true)}
     h = h.replace(/<meta[^>]*name="description"[^>]*>/, `<meta name="description" content="${esc(homeDescEn)}"/>`);
     h = h.replace(/<link[^>]*hreflang=[^>]*>/g, '');
     h = h.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
-    h = h.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1<link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/"/><link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/"/><link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/"/><link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/"/><script type="application/ld+json">${JSON.stringify(homeSchemaEn)}</script>`);
-    h = h.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a></div>`);
+    h = h.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1<link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/"/><link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/"/><link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/"/><link rel="alternate" hreflang="es" href="https://holidaymaximizer.com/es/"/><link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/"/><script type="application/ld+json">${JSON.stringify(homeSchemaEn)}</script>`);
+    h = h.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a><a href="/es/">ES</a></div>`);
     h = h.replace(/<section class="section guide-section">[\s\S]*?<\/section>/, homeGuideSection);
     await fs.writeFile(fEn, h);
 
@@ -1482,8 +1790,8 @@ ${buildHreflangTags(ccLower, true)}
     hf = hf.replace('data-default="DK"', 'data-default="FR"');
     hf = hf.replace(/<link[^>]*hreflang=[^>]*>/g, '');
     hf = hf.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
-    hf = hf.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1<link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/"/><link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/"/><link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/"/><link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/"/><script type="application/ld+json">${JSON.stringify(homeSchemaFr)}</script>`);
-    hf = hf.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a></div>`);
+    hf = hf.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1<link rel="alternate" hreflang="en" href="https://holidaymaximizer.com/"/><link rel="alternate" hreflang="fr" href="https://holidaymaximizer.com/fr/"/><link rel="alternate" hreflang="de" href="https://holidaymaximizer.com/de/"/><link rel="alternate" hreflang="es" href="https://holidaymaximizer.com/es/"/><link rel="alternate" hreflang="x-default" href="https://holidaymaximizer.com/"/><script type="application/ld+json">${JSON.stringify(homeSchemaFr)}</script>`);
+    hf = hf.replace(/<div class="lang-switch">[\s\S]*?<\/div>/, `<div class="lang-switch"><a href="/">EN</a><a href="/fr/">FR</a><a href="/de/">DE</a><a href="/es/">ES</a></div>`);
     hf = hf.replaceAll('https://holidaymaximizer.com/assets/og-card.png', frOgUrl);
     if (hf.includes('<section class="section guide-section">')) {
       hf = hf.replace(/<section class="section guide-section">[\s\S]*?<\/section>/, homeGuideSectionFr);
@@ -1547,6 +1855,7 @@ ${buildHreflangTags(ccLower, true)}
     const rel = path.relative(ROOT, f).replaceAll('\\', '/');
     const isFr = rel.startsWith('fr/');
     const isDe = rel.startsWith('de/');
+    const isEs = rel.startsWith('es/');
 
     // Rewrite any CSS/JS asset references to current content-hashed bundle & canonicalize site contact email
     h = h
@@ -1599,7 +1908,7 @@ ${buildHreflangTags(ccLower, true)}
     if (!h.includes('data-open-consent')) {
       if (isFr) {
         h = h.replace('<a href="/fr/privacy/">Confidentialité</a>', '<a href="/fr/privacy/">Confidentialité</a><a href="#" data-open-consent>Préférences cookies</a>');
-      } else if (!isDe) {
+      } else if (!isDe && !isEs) {
         h = h.replace('<a href="/privacy/">Privacy</a>', '<a href="/privacy/">Privacy</a><a href="#" data-open-consent>Cookie preferences</a>');
       }
     }
@@ -1634,6 +1943,7 @@ ${buildHreflangTags(ccLower, true)}
     workedFlagshipGuidesEn: Object.keys(FLAGSHIP_CFG).length,
     workedFlagshipGuidesFr: Object.keys(FLAGSHIP_CFG).length,
     workedFlagshipGuidesDe: DACH_DE_COUNTRIES.size + 1,
+    workedFlagshipGuidesEs: 2,
     selfCanonicalRegional2027Pages: SELF_CANONICAL_2027_REGIONS.size,
     consolidatedSingleCalendar2027Pages: Object.keys(REGION_SLUGS).length - SELF_CANONICAL_2027_REGIONS.size,
     indexNowKeyFile: `/${INDEXNOW_KEY}.txt`,

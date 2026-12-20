@@ -76,7 +76,7 @@ function buildRecord(raw, request) {
   const countrySelected = sanitizeCode(raw?.country_selected || raw?.countryPage || raw?.c || '', 12).toUpperCase();
   const deviceType = raw?.device_type === 'mobile' || raw?.device === 'mobile' ? 'mobile' : 'desktop';
   const langRaw = sanitizeCode(raw?.lang || 'en', 4).toLowerCase();
-  const lang = langRaw === 'fr' || langRaw === 'de' ? langRaw : 'en';
+  const lang = langRaw === 'fr' || langRaw === 'de' || langRaw === 'es' ? langRaw : 'en';
   const slot = sanitizeCode(raw?.slot || '', 8);
   const unit = sanitizeCode(raw?.unit || '', 16);
 
