@@ -173,6 +173,13 @@ async function runNumericalAndBoundaryChecks() {
   const deDeHtml = await fs.readFile(path.join(ROOT, 'de', 'country', 'de', 'index.html'), 'utf8');
   assert(deDeHtml.includes('hreflang="de" href="https://holidaymaximizer.com/de/country/de/"'), '/de/country/de/ must include reciprocal German hreflang');
 
+  // 8. Website email address audit (all public contact addresses must use @holidaymaximizer.com, never legacy @kattegatstudio.dk)
+  for (const rel of ['contact/index.html', 'fr/contact/index.html', 'privacy/index.html', 'fr/privacy/index.html', 'legal/index.html', 'fr/legal/index.html', 'about/index.html', 'fr/about/index.html', 'sources/index.html', 'fr/sources/index.html']) {
+    const pageContent = await fs.readFile(path.join(ROOT, rel), 'utf8');
+    assert(pageContent.includes('mailto:contact@holidaymaximizer.com'), `${rel} must include mailto:contact@holidaymaximizer.com`);
+    assert(!pageContent.includes('kattegatstudio.dk'), `${rel} must not reference unrouted kattegatstudio.dk email`);
+  }
+
   return {
     patternReport,
     dk10Summary: `${dk10.usedLeave}/10 leave -> ${dk10.totalOff} days off (${dk10.picks.length} breaks, ${dk10.left} unused)`,

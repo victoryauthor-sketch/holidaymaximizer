@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "holidaymaximizer-email-bridge",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "vars": {
+    "OWNER_GMAIL": "victory.author@gmail.com",
+    "SITE_DOMAIN": "holidaymaximizer.com",
+    "DEFAULT_FROM_EMAIL": "contact@holidaymaximizer.com",
+    "DEFAULT_FROM_NAME": "HolidayMaximizer"
+  },
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "holidaymaximizer-telemetry",
+      "database_id": "35d7d143-dd9d-4593-90df-2509807f7d18"
+    }
+  ]
+}

@@ -1,4 +1,7 @@
 node_modules/
+workers/*/node_modules/
+workers/*/.wrangler/
+workers/*/worker-configuration.d.ts
 .wrangler/
 .env
 .env.local

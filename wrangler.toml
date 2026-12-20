@@ -6,3 +6,7 @@ pages_build_output_dir = "."
 binding = "DB"
 database_name = "holidaymaximizer-telemetry"
 database_id = "35d7d143-dd9d-4593-90df-2509807f7d18"
+
+[[services]]
+binding = "EMAIL_BRIDGE"
+service = "holidaymaximizer-email-bridge"

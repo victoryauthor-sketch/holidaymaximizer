@@ -395,7 +395,7 @@ const FLAGSHIP_CFG = {
 async function walkHtml(dir) {
   let out = [];
   for (const e of await fs.readdir(dir, { withFileTypes: true })) {
-    if (['.git', '.github', '.wrangler', 'functions', 'scripts', 'node_modules', 'migrations', 'reports', 'src'].includes(e.name)) continue;
+    if (['.git', '.github', '.wrangler', 'functions', 'scripts', 'node_modules', 'migrations', 'reports', 'src', 'workers'].includes(e.name)) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...(await walkHtml(p)));
     else if (e.name.endsWith('.html') && !e.name.startsWith('google')) out.push(p);
@@ -1118,7 +1118,7 @@ ${buildHreflangTags(ccLower, true)}
   </section>
   <div class="wrap"><div class="ad-slot" data-ad-slot="B1"></div></div>
 </main>
-<footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Brückentage &amp; Urlaubsplaner 2027</div></div><div><a href="/de/">Rechner</a><a href="/de/country/de/">Deutschland</a><a href="/de/country/at/">Österreich</a><a href="/de/country/ch/">Schweiz</a><a href="/privacy/">Datenschutz</a><a href="#" data-open-consent>Cookie-Einstellungen</a></div><div class="legal">Planungshilfe: Bitte prüfen Sie regionale Feiertage und betriebliche Regelungen vor der Urlaubseinreichung.</div><div class="business-mini">Betrieben von Kattegat Studio · CVR 46761952</div></div></footer>
+<footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Brückentage &amp; Urlaubsplaner 2027</div></div><div><a href="/de/">Rechner</a><a href="/de/country/de/">Deutschland</a><a href="/de/country/at/">Österreich</a><a href="/de/country/ch/">Schweiz</a><a href="/privacy/">Datenschutz</a><a href="#" data-open-consent>Cookie-Einstellungen</a><a href="/contact/">Kontakt</a><a href="/legal/">Impressum</a></div><div class="legal">Planungshilfe: Bitte prüfen Sie regionale Feiertage und betriebliche Regelungen vor der Urlaubseinreichung.</div><div class="business-mini">Betrieben von Kattegat Studio · CVR 46761952</div></div></footer>
 </body></html>`;
       await fs.writeFile(path.join(deDir, 'index.html'), deHtml);
     }
@@ -1217,7 +1217,7 @@ ${buildHreflangTags(ccLower, true)}
   </section>
   <div class="wrap"><div class="ad-slot" data-ad-slot="B1"></div></div>
 </main>
-<footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Brückentage &amp; Urlaubsplaner 2027</div></div><div><a href="/de/">Rechner</a><a href="/de/country/de/">Deutschland</a><a href="/de/country/at/">Österreich</a><a href="/de/country/ch/">Schweiz</a><a href="/privacy/">Datenschutz</a><a href="#" data-open-consent>Cookie-Einstellungen</a></div><div class="legal">Planungshilfe: Bitte prüfen Sie Feiertagsdaten und Urlaubsansprüche vor der Buchung.</div><div class="business-mini">Betrieben von Kattegat Studio · CVR 46761952</div></div></footer>
+<footer class="footer"><div class="wrap footer-grid"><div><strong>HolidayMaximizer.com</strong><div>Brückentage &amp; Urlaubsplaner 2027</div></div><div><a href="/de/">Rechner</a><a href="/de/country/de/">Deutschland</a><a href="/de/country/at/">Österreich</a><a href="/de/country/ch/">Schweiz</a><a href="/privacy/">Datenschutz</a><a href="#" data-open-consent>Cookie-Einstellungen</a><a href="/contact/">Kontakt</a><a href="/legal/">Impressum</a></div><div class="legal">Planungshilfe: Bitte prüfen Sie Feiertagsdaten und Urlaubsansprüche vor der Buchung.</div><div class="business-mini">Betrieben von Kattegat Studio · CVR 46761952</div></div></footer>
 </body></html>`;
     await fs.writeFile(path.join(deHubDir, 'index.html'), deHubHtml);
   }
@@ -1548,10 +1548,11 @@ ${buildHreflangTags(ccLower, true)}
     const isFr = rel.startsWith('fr/');
     const isDe = rel.startsWith('de/');
 
-    // Rewrite any CSS/JS asset references to current content-hashed bundle
+    // Rewrite any CSS/JS asset references to current content-hashed bundle & canonicalize site contact email
     h = h
       .replace(/\/assets\/style(?:-v1[0-9a-z-]+)?\.css/g, `/assets/${cssAssetName}`)
-      .replace(/\/assets\/app(?:-v1[0-9a-z-]+)?\.js/g, `/assets/${jsAssetName}`);
+      .replace(/\/assets\/app(?:-v1[0-9a-z-]+)?\.js/g, `/assets/${jsAssetName}`)
+      .replaceAll('contact@kattegatstudio.dk', 'contact@holidaymaximizer.com');
 
     h = h.replace(/<meta[^>]*name="google-adsense-account"[^>]*>/gi, '');
     h = h.replace(/<script[^>]*pagead2\.googlesyndication\.com[^>]*><\/script>/gi, '');

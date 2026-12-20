@@ -1627,12 +1627,63 @@ function initConsentAndAds() {
   }
 }
 
+function setupContactForm() {
+  const form = $('#contactForm');
+  if (!form) return;
+  const statusEl = $('#contactStatus');
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = tStr('Sending message…', 'Envoi en cours…', 'Nachricht wird gesendet…');
+      statusEl.style.color = '#173c2e';
+    }
+    try {
+      const fd = new FormData(form);
+      const body = Object.fromEntries(fd.entries());
+      body.route = location.pathname;
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        form.reset();
+        if (statusEl) {
+          statusEl.textContent = tStr(
+            '✓ Message sent to contact@holidaymaximizer.com. Thank you!',
+            '✓ Message envoyé à contact@holidaymaximizer.com. Merci !',
+            '✓ Nachricht an contact@holidaymaximizer.com gesendet. Vielen Dank!'
+          );
+          statusEl.style.color = '#15803d';
+        }
+      } else {
+        throw new Error(json.error || 'send_failed');
+      }
+    } catch (_) {
+      if (statusEl) {
+        statusEl.textContent = tStr(
+          'Could not submit form automatically — please email contact@holidaymaximizer.com directly.',
+          'Envoi automatique indisponible — écrivez directement à contact@holidaymaximizer.com.',
+          'Bitte schreiben Sie direkt an contact@holidaymaximizer.com.'
+        );
+        statusEl.style.color = '#b91c1c';
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   HM.lang = document.documentElement.lang || 'en';
   setupNav();
   setupLanguageSwitch();
   initReturnUseTracking();
   initConsentAndAds();
+  setupContactForm();
   if (!document.querySelector('#plannerForm')) return;
   trackAggregateEvent('planner_loaded');
   setupResultActions();
