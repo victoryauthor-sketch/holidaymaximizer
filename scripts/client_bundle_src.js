@@ -916,7 +916,7 @@ function renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) {
   const monthsHtml = [];
   for (let m = 0; m < 12; m++) {
     const first = makeDate(year, m, 1);
-    const monthName = new Intl.DateTimeFormat(localeTag(HM.lang), { month: 'short' }).format(first);
+    const monthName = fmtMonthShort(first);
     const startOffset = (first.getDay() + 6) % 7; // Monday = 0
     const daysInMonth = makeDate(year, m + 1, 0).getDate();
     const cells = [];
