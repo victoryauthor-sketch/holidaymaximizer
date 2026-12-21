@@ -48,21 +48,28 @@ const ADSTERRA_CONFIG = {
 
 const REFERRAL_CONFIG = /*__AFFILIATE_CONFIG_START__*/ {
   enabled: true,
-  provider: "google_flights_default",
-  partnerConfigured: false,
-  affiliateId: "",
-  templates: {"google_flights_default":"https://www.google.com/travel/flights?q={query}","skyscanner":"https://www.skyscanner.net/transport/flights-from/{originCode}/?oym={startYm}&iym={endYm}&associateid={affiliateId}","travelpayouts":"https://tp.media/r?marker={affiliateId}&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch"},
+  provider: "travelpayouts",
+  partnerConfigured: true,
+  affiliateId: "826873",
+  trsId: "621892",
+  originAirports: {"DK":"CPH","GB":"LON","IE":"DUB","DE":"FRA","FR":"PAR","NL":"AMS","IT":"ROM","US":"NYC","AT":"VIE","BE":"BRU","CA":"YTO","AU":"SYD","SE":"STO","NO":"OSL","FI":"HEL","PT":"LIS","PL":"WAW","ES":"MAD","CH":"ZRH","JP":"TYO"},
+  templates: {"google_flights_default":"https://www.google.com/travel/flights?q={query}","travelpayouts":"https://tp.media/r?campaign_id=100&marker={affiliateId}&p=4114&trs={trsId}&u={encodedTarget}","travelpayouts_hotels":"https://tp.media/r?campaign_id=137&marker={affiliateId}&p=4110&trs={trsId}&u={encodedHotelTarget}"},
   buildUrl(countryName, startIso, endIso, originCode = '') {
     const q = encodeURIComponent(`${countryName} ${startIso} to ${endIso}`);
-    if (this.partnerConfigured && this.affiliateId && this.templates[this.provider]) {
-      return this.templates[this.provider]
-        .replace('{query}', q)
-        .replace('{originCode}', encodeURIComponent((originCode || 'uk').toLowerCase()))
-        .replace('{startYm}', String(startIso).slice(2, 7).replace('-', ''))
-        .replace('{endYm}', String(endIso).slice(2, 7).replace('-', ''))
-        .replace('{affiliateId}', encodeURIComponent(this.affiliateId));
+    if (this.partnerConfigured && this.affiliateId) {
+      const baseCc = String(originCode || 'GB').split('-')[0].toUpperCase();
+      const iata = this.originAirports[baseCc] || 'LON';
+      const target = encodeURIComponent(`https://www.aviasales.com/?origin_iata=${iata}&depart_date=${startIso}&return_date=${endIso}`);
+      return `https://tp.media/r?campaign_id=100&marker=${encodeURIComponent(this.affiliateId)}&p=4114&trs=${encodeURIComponent(this.trsId || '621892')}&u=${target}`;
     }
     return `https://www.google.com/travel/flights?q=${q}`;
+  },
+  buildHotelUrl() {
+    if (this.partnerConfigured && this.affiliateId) {
+      const target = encodeURIComponent('https://www.klook.com/hotels/');
+      return `https://tp.media/r?campaign_id=137&marker=${encodeURIComponent(this.affiliateId)}&p=4110&trs=${encodeURIComponent(this.trsId || '621892')}&u=${target}`;
+    }
+    return 'https://www.klook.com/hotels/';
   }
 } /*__AFFILIATE_CONFIG_END__*/;
 
@@ -1023,6 +1030,7 @@ function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri', baseHolidayLi
   const hrText = formatHrRequestSummary(plan, cn, year, pattern);
   const firstBreak = plan.picks[0];
   const refUrl = REFERRAL_CONFIG.buildUrl(cn, iso(firstBreak.start), iso(firstBreak.end), code);
+  const hotelUrl = typeof REFERRAL_CONFIG.buildHotelUrl === 'function' ? REFERRAL_CONFIG.buildHotelUrl() : refUrl;
   const miniCalHtml = baseHolidayList.length ? renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) : '';
 
   return `<aside class="annual-plan-card" id="annualPlanSection" aria-label="${tStr('Combined non-overlapping annual leave schedule', 'Plan annuel combiné sans chevauchement', 'Kombinierter Jahresurlaubsplan ohne Überschneidung', 'Plan anual combinado sin solapamientos')}">
@@ -1043,7 +1051,8 @@ function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri', baseHolidayLi
       <button type="button" class="chip-btn" data-action="copy-team-sheet">💬 ${tStr('Copy Slack / Teams cheat-sheet', 'Copier mémo Slack / Teams', 'Team-Spickzettel kopieren', 'Copiar resumen para equipo')}</button>
       <button type="button" class="chip-btn" data-action="download-png-card">🖼️ ${tStr(`Download ${year} PNG card`, `Image ${year} (PNG)`, `${year} PNG-Karte`, `Descargar imagen ${year} (PNG)`)}</button>
       <button type="button" class="chip-btn" data-action="share-linkedin">💼 LinkedIn</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for Break #1 (disclosed link)', 'Vols pour le 1er pont (lien déclaré)', 'Flüge für Brücke #1 (Reiselink)', 'Vuelos para Puente #1 (enlace viaje)')}</a>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for Break #1 (affiliate)', 'Vols 1er pont (affilié)', 'Flüge Brücke #1 (Affiliate)', 'Vuelos Puente #1 (afiliado)')}</a>
+      <a class="chip-btn referral-link" href="${hotelUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">🏨 ${tStr('Hotels & stays (affiliate)', 'Hôtels & séjours (affilié)', 'Hotels & Kurztrips (Affiliate)', 'Hoteles y estancias (afiliado)')}</a>
     </div>
     <ul class="annual-plan-list">
       ${plan.picks.map(t => {
@@ -1084,6 +1093,7 @@ function render(t, idx, pattern = 'mon-fri', cn = '', code = '') {
     : '';
   const holidayLabel = hn.length <= 3 ? hn.join(' + ') : hn.slice(0, 2).join(' + ') + ` + ${hn.length - 2} ${tStr('more', 'autre(s)', 'weitere')}`;
   const refUrl = REFERRAL_CONFIG.buildUrl(cn || 'Destination', iso(t.start), iso(t.end), code);
+  const hotelUrl = typeof REFERRAL_CONFIG.buildHotelUrl === 'function' ? REFERRAL_CONFIG.buildHotelUrl() : refUrl;
   return `<article class="trip-card" data-trip-idx="${idx}">
     <div class="trip-top">
       <div>
@@ -1110,8 +1120,9 @@ function render(t, idx, pattern = 'mon-fri', cn = '', code = '') {
     <div class="trip-days">${t.days.map(x => `<div class="date-chip ${x.type === 'work' ? 'leave' : x.type}" title="${(x.name || '').replace(/"/g, '&quot;')}"><small>${fmt(x.date).split(' ')[0]}</small><b>${x.date.getDate()}</b><small>${fmtMonthShort(x.date)}</small>${crossYear ? `<small class="chip-year">${x.date.getFullYear()}</small>` : ''}</div>`).join('')}</div>
     <div class="trip-actions">
       <button type="button" class="chip-btn" data-action="export-ics" data-idx="${idx}">📅 ${tStr('Add to calendar (.ics)', 'Ajouter au calendrier (.ics)', 'Zum Kalender (.ics)')}</button>
-      <button type="button" class="chip-btn" data-action="copy-trip" data-idx="${idx}">📋 ${tStr('Copy dates for HR', 'Copier pour les RH', 'Daten für HR kopieren')}</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for these dates (travel link)', 'Vols pour ces dates (lien voyage)', 'Flüge prüfen (Reiselink)')}</a>
+      <button type="button" class="chip-btn" data-action="copy-trip" data-idx="${idx}">📋 ${tStr('Copy dates for HR', 'Copier pour les RH', 'Daten für HR kopieren', 'Copiar para RRHH')}</button>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for these dates (affiliate)', 'Vols pour ces dates (affilié)', 'Flüge prüfen (Affiliate)', 'Vuelos para estas fechas (afiliado)')}</a>
+      <a class="chip-btn referral-link" href="${hotelUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">🏨 ${tStr('Hotels (affiliate)', 'Hôtels (affilié)', 'Hotels (Affiliate)', 'Hoteles (afiliado)')}</a>
     </div>
   </article>`;
 }
@@ -1740,6 +1751,11 @@ function setupContactForm() {
 
 function setupStaticGuideActions() {
   document.addEventListener('click', async e => {
+    const staticRef = e.target.closest('a[data-action="referral-click"]');
+    if (staticRef && !staticRef.closest('#results')) {
+      trackAggregateEvent('referral_click', { countryPage: staticRef.dataset.shareCc || '' });
+      return;
+    }
     const btn = e.target.closest('button[data-guide-share]');
     if (!btn) return;
     const mode = btn.dataset.guideShare;

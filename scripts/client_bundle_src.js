@@ -1027,6 +1027,7 @@ function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri', baseHolidayLi
   const hrText = formatHrRequestSummary(plan, cn, year, pattern);
   const firstBreak = plan.picks[0];
   const refUrl = REFERRAL_CONFIG.buildUrl(cn, iso(firstBreak.start), iso(firstBreak.end), code);
+  const hotelUrl = typeof REFERRAL_CONFIG.buildHotelUrl === 'function' ? REFERRAL_CONFIG.buildHotelUrl() : refUrl;
   const miniCalHtml = baseHolidayList.length ? renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) : '';
 
   return `<aside class="annual-plan-card" id="annualPlanSection" aria-label="${tStr('Combined non-overlapping annual leave schedule', 'Plan annuel combiné sans chevauchement', 'Kombinierter Jahresurlaubsplan ohne Überschneidung', 'Plan anual combinado sin solapamientos')}">
@@ -1047,7 +1048,8 @@ function renderAnnualPlanCard(plan, cn, year, pattern = 'mon-fri', baseHolidayLi
       <button type="button" class="chip-btn" data-action="copy-team-sheet">💬 ${tStr('Copy Slack / Teams cheat-sheet', 'Copier mémo Slack / Teams', 'Team-Spickzettel kopieren', 'Copiar resumen para equipo')}</button>
       <button type="button" class="chip-btn" data-action="download-png-card">🖼️ ${tStr(`Download ${year} PNG card`, `Image ${year} (PNG)`, `${year} PNG-Karte`, `Descargar imagen ${year} (PNG)`)}</button>
       <button type="button" class="chip-btn" data-action="share-linkedin">💼 LinkedIn</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for Break #1 (disclosed link)', 'Vols pour le 1er pont (lien déclaré)', 'Flüge für Brücke #1 (Reiselink)', 'Vuelos para Puente #1 (enlace viaje)')}</a>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for Break #1 (affiliate)', 'Vols 1er pont (affilié)', 'Flüge Brücke #1 (Affiliate)', 'Vuelos Puente #1 (afiliado)')}</a>
+      <a class="chip-btn referral-link" href="${hotelUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">🏨 ${tStr('Hotels & stays (affiliate)', 'Hôtels & séjours (affilié)', 'Hotels & Kurztrips (Affiliate)', 'Hoteles y estancias (afiliado)')}</a>
     </div>
     <ul class="annual-plan-list">
       ${plan.picks.map(t => {
@@ -1088,6 +1090,7 @@ function render(t, idx, pattern = 'mon-fri', cn = '', code = '') {
     : '';
   const holidayLabel = hn.length <= 3 ? hn.join(' + ') : hn.slice(0, 2).join(' + ') + ` + ${hn.length - 2} ${tStr('more', 'autre(s)', 'weitere')}`;
   const refUrl = REFERRAL_CONFIG.buildUrl(cn || 'Destination', iso(t.start), iso(t.end), code);
+  const hotelUrl = typeof REFERRAL_CONFIG.buildHotelUrl === 'function' ? REFERRAL_CONFIG.buildHotelUrl() : refUrl;
   return `<article class="trip-card" data-trip-idx="${idx}">
     <div class="trip-top">
       <div>
@@ -1114,8 +1117,9 @@ function render(t, idx, pattern = 'mon-fri', cn = '', code = '') {
     <div class="trip-days">${t.days.map(x => `<div class="date-chip ${x.type === 'work' ? 'leave' : x.type}" title="${(x.name || '').replace(/"/g, '&quot;')}"><small>${fmt(x.date).split(' ')[0]}</small><b>${x.date.getDate()}</b><small>${fmtMonthShort(x.date)}</small>${crossYear ? `<small class="chip-year">${x.date.getFullYear()}</small>` : ''}</div>`).join('')}</div>
     <div class="trip-actions">
       <button type="button" class="chip-btn" data-action="export-ics" data-idx="${idx}">📅 ${tStr('Add to calendar (.ics)', 'Ajouter au calendrier (.ics)', 'Zum Kalender (.ics)')}</button>
-      <button type="button" class="chip-btn" data-action="copy-trip" data-idx="${idx}">📋 ${tStr('Copy dates for HR', 'Copier pour les RH', 'Daten für HR kopieren')}</button>
-      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for these dates (travel link)', 'Vols pour ces dates (lien voyage)', 'Flüge prüfen (Reiselink)')}</a>
+      <button type="button" class="chip-btn" data-action="copy-trip" data-idx="${idx}">📋 ${tStr('Copy dates for HR', 'Copier pour les RH', 'Daten für HR kopieren', 'Copiar para RRHH')}</button>
+      <a class="chip-btn referral-link" href="${refUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">✈️ ${tStr('Flights for these dates (affiliate)', 'Vols pour ces dates (affilié)', 'Flüge prüfen (Affiliate)', 'Vuelos para estas fechas (afiliado)')}</a>
+      <a class="chip-btn referral-link" href="${hotelUrl}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click">🏨 ${tStr('Hotels (affiliate)', 'Hôtels (affilié)', 'Hotels (Affiliate)', 'Hoteles (afiliado)')}</a>
     </div>
   </article>`;
 }
@@ -1744,6 +1748,11 @@ function setupContactForm() {
 
 function setupStaticGuideActions() {
   document.addEventListener('click', async e => {
+    const staticRef = e.target.closest('a[data-action="referral-click"]');
+    if (staticRef && !staticRef.closest('#results')) {
+      trackAggregateEvent('referral_click', { countryPage: staticRef.dataset.shareCc || '' });
+      return;
+    }
     const btn = e.target.closest('button[data-guide-share]');
     if (!btn) return;
     const mode = btn.dataset.guideShare;

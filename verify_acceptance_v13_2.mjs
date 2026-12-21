@@ -177,6 +177,7 @@ async function runNumericalAndBoundaryChecks() {
   assert(esEsHtml.includes('data-guide-share="whatsapp"'), 'Flagship guides must render above-the-fold WhatsApp viral share strip');
   const enEsHtml = await fs.readFile(path.join(ROOT, 'country', 'es', 'index.html'), 'utf8');
   assert(enEsHtml.includes('hreflang="es" href="https://holidaymaximizer.com/es/country/es/"'), '/country/es/ must reciprocate Spanish hreflang');
+  assert(enEsHtml.includes('marker=826873') && appCode.includes('826873'), 'Travelpayouts affiliate marker 826873 must be active in static guides and client bundle');
 
   // 8. Website email address audit (all public contact addresses must use @holidaymaximizer.com, never legacy @kattegatstudio.dk)
   for (const rel of ['contact/index.html', 'fr/contact/index.html', 'privacy/index.html', 'fr/privacy/index.html', 'legal/index.html', 'fr/legal/index.html', 'about/index.html', 'fr/about/index.html', 'sources/index.html', 'fr/sources/index.html']) {

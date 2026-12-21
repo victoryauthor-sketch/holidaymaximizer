@@ -443,23 +443,42 @@ async function main() {
   console.log('2. Compiling content-hashed JS & CSS bundles...');
   let appSrc = await fs.readFile(path.join(ROOT, 'scripts', 'client_bundle_src.js'), 'utf8');
   // Inject affiliate-config.json settings cleanly
+  const originAirportsMap = affiliateCfg.originAirports || {};
+  function buildStaticFlightUrl(startIso, endIso, ccCode = 'GB') {
+    const baseCc = String(ccCode || 'GB').split('-')[0].toUpperCase();
+    const iata = originAirportsMap[baseCc] || 'LON';
+    const target = encodeURIComponent(`https://www.aviasales.com/?origin_iata=${iata}&depart_date=${startIso}&return_date=${endIso}`);
+    return `https://tp.media/r?campaign_id=${affiliateCfg.flightCampaignId || '100'}&marker=${affiliateCfg.affiliateId || '826873'}&p=${affiliateCfg.flightProgramId || '4114'}&trs=${affiliateCfg.trsId || '621892'}&u=${target}`;
+  }
+  function buildStaticHotelUrl() {
+    const target = encodeURIComponent('https://www.klook.com/hotels/');
+    return `https://tp.media/r?campaign_id=${affiliateCfg.hotelCampaignId || '137'}&marker=${affiliateCfg.affiliateId || '826873'}&p=${affiliateCfg.hotelProgramId || '4110'}&trs=${affiliateCfg.trsId || '621892'}&u=${target}`;
+  }
+
   const affiliateJsObj = `{
   enabled: ${Boolean(affiliateCfg.enabled)},
-  provider: ${JSON.stringify(affiliateCfg.provider || 'google_flights_default')},
+  provider: ${JSON.stringify(affiliateCfg.provider || 'travelpayouts')},
   partnerConfigured: ${Boolean(affiliateCfg.partnerConfigured && affiliateCfg.affiliateId)},
-  affiliateId: ${JSON.stringify(affiliateCfg.affiliateId || '')},
+  affiliateId: ${JSON.stringify(affiliateCfg.affiliateId || '826873')},
+  trsId: ${JSON.stringify(affiliateCfg.trsId || '621892')},
+  originAirports: ${JSON.stringify(originAirportsMap)},
   templates: ${JSON.stringify(affiliateCfg.templates || {})},
   buildUrl(countryName, startIso, endIso, originCode = '') {
     const q = encodeURIComponent(\`\${countryName} \${startIso} to \${endIso}\`);
-    if (this.partnerConfigured && this.affiliateId && this.templates[this.provider]) {
-      return this.templates[this.provider]
-        .replace('{query}', q)
-        .replace('{originCode}', encodeURIComponent((originCode || 'uk').toLowerCase()))
-        .replace('{startYm}', String(startIso).slice(2, 7).replace('-', ''))
-        .replace('{endYm}', String(endIso).slice(2, 7).replace('-', ''))
-        .replace('{affiliateId}', encodeURIComponent(this.affiliateId));
+    if (this.partnerConfigured && this.affiliateId) {
+      const baseCc = String(originCode || 'GB').split('-')[0].toUpperCase();
+      const iata = this.originAirports[baseCc] || 'LON';
+      const target = encodeURIComponent(\`https://www.aviasales.com/?origin_iata=\${iata}&depart_date=\${startIso}&return_date=\${endIso}\`);
+      return \`https://tp.media/r?campaign_id=100&marker=\${encodeURIComponent(this.affiliateId)}&p=4114&trs=\${encodeURIComponent(this.trsId || '621892')}&u=\${target}\`;
     }
     return \`https://www.google.com/travel/flights?q=\${q}\`;
+  },
+  buildHotelUrl() {
+    if (this.partnerConfigured && this.affiliateId) {
+      const target = encodeURIComponent('https://www.klook.com/hotels/');
+      return \`https://tp.media/r?campaign_id=137&marker=\${encodeURIComponent(this.affiliateId)}&p=4110&trs=\${encodeURIComponent(this.trsId || '621892')}&u=\${target}\`;
+    }
+    return 'https://www.klook.com/hotels/';
   }
 }`;
   appSrc = appSrc.replace(/\/\*__AFFILIATE_CONFIG_START__\*\/[\s\S]*?\/\*__AFFILIATE_CONFIG_END__\*\//, `/*__AFFILIATE_CONFIG_START__*/ ${affiliateJsObj} /*__AFFILIATE_CONFIG_END__*/`);
@@ -608,10 +627,28 @@ body.has-consent-banner{padding-bottom:130px}
     return ctx.buildAnnualPlan(getCombinedHolidays(localKey, year), year, budget, null, 'mon-fri');
   }
 
-  function renderStaticTripCard(t, lang = 'en') {
+  function renderStaticTripCard(t, lang = 'en', ccCode = 'GB') {
     const fr = lang === 'fr';
     const de = lang === 'de';
     const es = lang === 'es';
+    const startIso = iso(t.start);
+    const endIso = iso(t.end);
+    const flightHref = buildStaticFlightUrl(startIso, endIso, ccCode);
+    const hotelHref = buildStaticHotelUrl();
+    const flightBtnLabel = fr
+      ? '✈️ Comparer les vols (lien affilié)'
+      : de
+        ? '✈️ Flüge für diesen Zeitraum (Affiliate-Link)'
+        : es
+          ? '✈️ Ver vuelos para estas fechas (afiliado)'
+          : '✈️ Check flights for these dates (affiliate link)';
+    const hotelBtnLabel = fr
+      ? '🏨 Hôtels & séjours (affilié)'
+      : de
+        ? '🏨 Hotels & Kurztrips (Affiliate)'
+        : es
+          ? '🏨 Hoteles y escapadas (afiliado)'
+          : '🏨 Weekend hotels & stays (affiliate)';
     const leaveDates = t.days.filter(x => x.type === 'work').map(x => fmtDate(iso(x.date), lang)).join('; ');
     const usedHols = t.days.filter(x => x.type === 'holiday').map(x => `${esc(x.name)} (${fmtDate(iso(x.date), lang)})`).join('; ');
     const retDate = t.returnDate ? fmtDate(iso(t.returnDate), lang) : '';
@@ -663,6 +700,10 @@ body.has-consent-banner{padding-bottom:130px}
       </div>
       <p class="book-dates"><strong>${fr ? 'Jours ouvrés à poser :' : de ? 'Einzureichende Urlaubstage:' : es ? 'Días laborables a pedir:' : 'Request leave on:'}</strong> ${leaveDates}.${retDate ? ` <strong>${fr ? 'Reprise du travail :' : de ? 'Erster Arbeitstag danach:' : es ? 'Vuelta al trabajo:' : 'Return to work:'}</strong> ${retDate}.` : ''}</p>
       <p><strong>${fr ? 'Jours fériés utilisés :' : de ? 'Genutzte Feiertage:' : es ? 'Festivos aprovechados:' : 'Holidays used:'}</strong> ${usedHols}.</p>
+      <div class="trip-actions">
+        <a class="chip-btn referral-link" href="${esc(flightHref)}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click" data-share-cc="${esc(ccCode)}">${flightBtnLabel}</a>
+        <a class="chip-btn referral-link" href="${esc(hotelHref)}" target="_blank" rel="nofollow sponsored noopener" data-action="referral-click" data-share-cc="${esc(ccCode)}">${hotelBtnLabel}</a>
+      </div>
     </article>`;
   }
 
@@ -870,9 +911,9 @@ body.has-consent-banner{padding-bottom:130px}
         <div class="wrap">
           <h2>Three high-value single breaks in 2027 (${esc(v.nativeTerm)})</h2>
           <p>Compare a standalone long weekend (3–5 days), a one-week break (6–9 days) and an extended break (10–16 days). Each card is an independent single-break option ranked by total days off per leave day booked.</p>
-          ${bestEn.map(t => renderStaticTripCard(t, 'en')).join('')}
+          ${bestEn.map(t => renderStaticTripCard(t, 'en', cc)).join('')}
           <h2>Christmas and New Year 2027/2028</h2>
-          ${yearEndEn ? renderStaticTripCard(yearEndEn, 'en') : '<p>No holiday-assisted 6–16 day year-end break was returned within a ten-day leave allowance because the relevant holidays fall on weekends. Toggle Dec 24 or Dec 31 as company free days in the interactive planner if your employer closes.</p>'}
+          ${yearEndEn ? renderStaticTripCard(yearEndEn, 'en', cc) : '<p>No holiday-assisted 6–16 day year-end break was returned within a ten-day leave allowance because the relevant holidays fall on weekends. Toggle Dec 24 or Dec 31 as company free days in the interactive planner if your employer closes.</p>'}
           <p><strong>Leave-year boundary rule:</strong> When a December/January break crosses calendar years, check whether your employer deducts January workdays from your 2027 carry-over or your 2028 leave allowance.</p>
           <div class="ad-slot" data-ad-slot="H1"></div>
           <h2>Full-year non-overlapping schedules: 10-day vs. 20-day allowance</h2>
@@ -998,9 +1039,9 @@ body.has-consent-banner{padding-bottom:130px}
         <div class="wrap">
           <h2>Trois ponts et coupures individuelles à fort multiplicateur en 2027</h2>
           <p>Comparez un week-end prolongé (3–5 jours), une coupure d’une semaine (6–9 jours) et un séjour long (10–16 jours). Chaque carte est une option individuelle indépendante.</p>
-          ${bestFr.map(t => renderStaticTripCard(t, 'fr')).join('')}
+          ${bestFr.map(t => renderStaticTripCard(t, 'fr', cc)).join('')}
           <h2>Noël et Nouvel An 2027/2028</h2>
-          ${yearEndFr ? renderStaticTripCard(yearEndFr, 'fr') : '<p>Aucun pont de fin d’année de 6 à 16 jours n’est disponible par défaut car les fêtes tombent le week-end. Si votre employeur offre le 24 ou le 31 décembre, activez-les dans le calendrier interactif.</p>'}
+          ${yearEndFr ? renderStaticTripCard(yearEndFr, 'fr', cc) : '<p>Aucun pont de fin d’année de 6 à 16 jours n’est disponible par défaut car les fêtes tombent le week-end. Si votre employeur offre le 24 ou le 31 décembre, activez-les dans le calendrier interactif.</p>'}
           <p><strong>Frontière d’exercice :</strong> Lorsqu’une coupure de fin d’année chevauche 2027 et 2028, vérifiez sur quel exercice de congés votre employeur impute les jours de janvier.</p>
           <div class="ad-slot" data-ad-slot="H1"></div>
           <h2>Plannings annuels combinés sans chevauchement : 10 jours vs 20 jours</h2>
@@ -1149,9 +1190,9 @@ ${buildHreflangTags(ccLower, true)}
     <div class="wrap">
       <h2>Drei besonders ergiebige Brückentag-Fenster 2027 (${esc(v.nameDe)})</h2>
       <p>Vergleich eines langen Wochenendes (3–5 Tage), einer Urlaubswoche (6–9 Tage) und eines längeren Urlaubs (10–16 Tage). Jede Karte ist eine eigenständige Einzeloption.</p>
-      ${bestDe.map(t => renderStaticTripCard(t, 'de')).join('')}
+      ${bestDe.map(t => renderStaticTripCard(t, 'de', cc)).join('')}
       <h2>Weihnachten und Neujahr 2027/2028</h2>
-      ${yearEndDe ? renderStaticTripCard(yearEndDe, 'de') : '<p>Da der 25. und 26. Dezember 2027 auf das Wochenende fallen, entsteht ohne freie Firmentage kein feiertagsgestütztes Brückentag-Fenster. Falls Ihr Arbeitgeber Heiligabend (24.12.) oder Silvester (31.12.) frei gibt, aktivieren Sie diese Tage mit einem Klick im interaktiven Kalender.</p>'}
+      ${yearEndDe ? renderStaticTripCard(yearEndDe, 'de', cc) : '<p>Da der 25. und 26. Dezember 2027 auf das Wochenende fallen, entsteht ohne freie Firmentage kein feiertagsgestütztes Brückentag-Fenster. Falls Ihr Arbeitgeber Heiligabend (24.12.) oder Silvester (31.12.) frei gibt, aktivieren Sie diese Tage mit einem Klick im interaktiven Kalender.</p>'}
       <div class="ad-slot" data-ad-slot="H1"></div>
       <h2>Überschneidungsfreie Jahrespläne 2027: 10 Tage vs. 20 Tage Urlaubsbudget</h2>
       <p>Im Gegensatz zu den Einzeloptionen oben kombinieren diese Jahrespläne überschneidungsfreie Brückentage über das gesamte Kalenderjahr 2027.</p>
@@ -1292,9 +1333,9 @@ ${buildHreflangTags('es', false, true)}
     <div class="wrap">
       <h2>Tres puentes y escapadas de máxima eficiencia en 2027 (España)</h2>
       <p>Compara un puente corto (3–5 días), una semana completa (6–9 días) y unas vacaciones largas (10–16 días).</p>
-      ${bestEs.map(t => renderStaticTripCard(t, 'es')).join('')}
+      ${bestEs.map(t => renderStaticTripCard(t, 'es', 'ES')).join('')}
       <h2>Navidad y Año Nuevo 2027/2028</h2>
-      ${yearEndEs ? renderStaticTripCard(yearEndEs, 'es') : '<p>Como el 25 de diciembre de 2027 y el 1 de enero de 2028 caen en sábado, marca en un clic el 24 o 31 de diciembre (o lunes de traslado autonómico) en el calendario interactivo si tu convenio los concede libres.</p>'}
+      ${yearEndEs ? renderStaticTripCard(yearEndEs, 'es', 'ES') : '<p>Como el 25 de diciembre de 2027 y el 1 de enero de 2028 caen en sábado, marca en un clic el 24 o 31 de diciembre (o lunes de traslado autonómico) en el calendario interactivo si tu convenio los concede libres.</p>'}
       <div class="ad-slot" data-ad-slot="H1"></div>
       <h2>Planes anuales completos sin solapamientos: 10 días vs. 20 días de vacaciones</h2>
       <p>A diferencia de las opciones individuales anteriores, estos dos calendarios combinan los mejores puentes de todo 2027 sin ningún solapamiento:</p>
@@ -1647,7 +1688,7 @@ ${buildHreflangTags('es', false, true)}
     <div class="wrap">
       <h2>Top ${yr} leave combinations for ${esc(locMeta.label)}</h2>
       <p>Each recommendation below is a standalone break option assuming a Monday–Friday workweek (Saturday–Sunday rest days). Open the interactive planner above to build a combined non-overlapping annual schedule, toggle company closures, switch workweek patterns, or export a <code>.ics</code> calendar file.</p>
-      ${topTrips.map(t => renderStaticTripCard(t, 'en')).join('')}
+      ${topTrips.map(t => renderStaticTripCard(t, 'en', baseCC)).join('')}
       <div class="ad-slot" data-ad-slot="H1"></div>
       <h2>${yr} public holidays in ${esc(locMeta.label)}</h2>
       <p>These ${hols.length} public-holiday dates feed the ${yr} optimization above.</p>
@@ -1840,7 +1881,7 @@ ${buildHreflangTags('es', false, true)}
     let h = await fs.readFile(enPriv, 'utf8');
     h = h.replace(
       /<h2>Advertising[\s\S]*?(?=<h2>Why data may be processed<\/h2>)/,
-      `<h2>Advertising, referrals, telemetry and cookies</h2><p>To keep HolidayMaximizer free without requiring accounts or subscriptions, selected pages display banner advertisements provided by our advertising partner, <strong>Adsterra</strong> (Domain ID 6176073). We do not use popunders, disguised social bars or adult advertisements. After dates are calculated, results also include clearly disclosed travel comparison links.</p><p>For visitors in the European Economic Area (EEA) and the United Kingdom, non-essential advertising scripts are not loaded unless you grant consent via the privacy banner. You can change or withdraw your choice at any time using the <a href="#" data-open-consent>Cookie preferences</a> link in the site footer. To improve country coverage and planner reliability, HolidayMaximizer records strictly anonymous, cookieless aggregate event counts (such as selected country code, device category and whether a calendar export succeeded) in Cloudflare D1 without ever transmitting or storing personal leave dates, custom closure dates or IP addresses.</p>`
+      `<h2>Advertising, referrals, telemetry and cookies</h2><p>To keep HolidayMaximizer free without requiring accounts or subscriptions, selected pages display banner advertisements provided by our advertising partner, <strong>Adsterra</strong> (Domain ID 6176073). We do not use popunders, disguised social bars or adult advertisements. After dates are calculated, results also include clearly disclosed affiliate travel comparison links (via <strong>Travelpayouts</strong>, Partner Marker 826873); if you click a travel link and make a booking on a partner travel site, HolidayMaximizer may earn a referral commission at no extra cost to you.</p><p>For visitors in the European Economic Area (EEA) and the United Kingdom, non-essential advertising scripts are not loaded unless you grant consent via the privacy banner. You can change or withdraw your choice at any time using the <a href="#" data-open-consent>Cookie preferences</a> link in the site footer. To improve country coverage and planner reliability, HolidayMaximizer records strictly anonymous, cookieless aggregate event counts (such as selected country code, device category and whether a calendar export succeeded) in Cloudflare D1 without ever transmitting or storing personal leave dates, custom closure dates or IP addresses.</p>`
     );
     h = h.replace('6 November 2026', TODAY);
     await fs.writeFile(enPriv, h);
@@ -1880,12 +1921,17 @@ ${buildHreflangTags('es', false, true)}
       h = h.replace('<meta name="robots" content="noindex,follow"/>', '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/>');
     }
 
-    // Ensure both GSC verification tags are present
+    // Ensure both GSC verification tags and consent-gated Travelpayouts verification loader are present
     if (!h.includes(GSC_VERIFICATION_DOMAIN)) {
       h = h.replace(/(<meta[^>]*name="viewport"[^>]*>)/i, `$1<meta name="google-site-verification" content="${GSC_VERIFICATION_DOMAIN}"/>`);
     }
     if (!h.includes(GSC_VERIFICATION_PREFIX)) {
       h = h.replace(/(<meta[^>]*name="google-site-verification"[^>]*>)/i, `$1<meta name="google-site-verification" content="${GSC_VERIFICATION_PREFIX}"/>`);
+    }
+    h = h.replace(/<script[^>]*data-tp-drive="1"[^>]*>[\s\S]*?<\/script>/gi, '');
+    if (rel === 'index.html' || rel === 'fr/index.html' || rel === 'de/index.html' || rel === 'es/index.html') {
+      const tpLoader = `<script data-tp-drive="1" data-noptimize="1" data-cfasync="false" data-cmp-ab="2">(function(){try{var q=location.search||'';if(q.indexOf('init_trs=621892')>-1){var s=document.createElement('script');s.async=1;s.setAttribute('data-cmp-ab','2');s.src='https://tpembars.com/NjIxODky.js?t=621892';document.head.appendChild(s);}}catch(e){}})();</script>`;
+      h = h.replace('</head>', `${tpLoader}</head>`);
     }
 
     if (!h.includes('noindex') && rel !== '404.html') {

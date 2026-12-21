@@ -1,16 +1,44 @@
 {
   "enabled": true,
-  "provider": "google_flights_default",
-  "partnerConfigured": false,
-  "affiliateId": "",
+  "provider": "travelpayouts",
+  "partnerConfigured": true,
+  "affiliateId": "826873",
+  "trsId": "621892",
+  "flightCampaignId": "100",
+  "flightProgramId": "4114",
+  "hotelCampaignId": "137",
+  "hotelProgramId": "4110",
+  "originAirports": {
+    "DK": "CPH",
+    "GB": "LON",
+    "IE": "DUB",
+    "DE": "FRA",
+    "FR": "PAR",
+    "NL": "AMS",
+    "IT": "ROM",
+    "US": "NYC",
+    "AT": "VIE",
+    "BE": "BRU",
+    "CA": "YTO",
+    "AU": "SYD",
+    "SE": "STO",
+    "NO": "OSL",
+    "FI": "HEL",
+    "PT": "LIS",
+    "PL": "WAW",
+    "ES": "MAD",
+    "CH": "ZRH",
+    "JP": "TYO"
+  },
   "templates": {
     "google_flights_default": "https://www.google.com/travel/flights?q={query}",
-    "skyscanner": "https://www.skyscanner.net/transport/flights-from/{originCode}/?oym={startYm}&iym={endYm}&associateid={affiliateId}",
-    "travelpayouts": "https://tp.media/r?marker={affiliateId}&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch"
+    "travelpayouts": "https://tp.media/r?campaign_id=100&marker={affiliateId}&p=4114&trs={trsId}&u={encodedTarget}",
+    "travelpayouts_hotels": "https://tp.media/r?campaign_id=137&marker={affiliateId}&p=4110&trs={trsId}&u={encodedHotelTarget}"
   },
   "disclosure": {
-    "en": "Check flights for these dates (disclosed travel link)",
-    "fr": "Comparer les vols pour ces dates (lien voyage déclaré)",
-    "de": "Flüge für diesen Zeitraum prüfen (gekennzeichneter Reiselink)"
+    "en": "Compare flights & hotels for these dates (affiliate link)",
+    "fr": "Comparer vols et hôtels pour ces dates (lien affilié)",
+    "de": "Flüge & Hotels für diesen Zeitraum prüfen (Affiliate-Link)",
+    "es": "Ver vuelos y hoteles para estas fechas (enlace afiliado)"
   }
 }
