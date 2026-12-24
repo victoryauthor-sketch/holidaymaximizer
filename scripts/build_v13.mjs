@@ -627,6 +627,51 @@ body.has-consent-banner{padding-bottom:130px}
     return ctx.buildAnnualPlan(getCombinedHolidays(localKey, year), year, budget, null, 'mon-fri');
   }
 
+  function tripsOverlap(a, b) {
+    return Math.max(a.start.getTime(), b.start.getTime()) <= Math.min(a.end.getTime(), b.end.getTime());
+  }
+
+  function pickShowcaseSingleBreaks(localKey, year, lang = 'en', strictlyWithinYear = true, precomputedAll = null) {
+    ctx.window.HM.lang = lang;
+    const allSorted = precomputedAll || [...ctx.generateCandidates(getCombinedHolidays(localKey, year), year, 20, 3, 16, null, 'mon-fri')]
+      .sort((a, b) => b.score - a.score || b.total - a.total || a.leave - b.leave);
+    const inYear = t => strictlyWithinYear
+      ? (t.start.getFullYear() === year && t.end.getFullYear() === year)
+      : (t.start.getFullYear() === year || t.end.getFullYear() === year);
+    const buckets = [
+      { min: 3, max: 4, filter: () => true },
+      { min: 5, max: 5, filter: t => t.isTrueBridge && t.leave <= 2 },
+      { min: 6, max: 9, filter: () => true },
+      { min: 10, max: 16, filter: () => true }
+    ];
+    const picked = [];
+    for (const b of buckets) {
+      const cands = allSorted.filter(t => t.total >= b.min && t.total <= b.max && inYear(t) && b.filter(t));
+      if (!cands.length) continue;
+      const nonOverlapTrue = cands.find(t => t.isTrueBridge && !picked.some(p => tripsOverlap(p, t)));
+      const nonOverlapAny = cands.find(t => !picked.some(p => tripsOverlap(p, t)));
+      const distinctWindow = cands.find(t => !picked.some(p => p.start.getTime() === t.start.getTime() && p.end.getTime() === t.end.getTime()));
+      const chosen = nonOverlapTrue || nonOverlapAny || (b.min === 5 ? null : distinctWindow);
+      if (chosen) picked.push(chosen);
+    }
+    return picked;
+  }
+
+  function pickRegionalTopBreaks(localKey, year, lang = 'en') {
+    ctx.window.HM.lang = lang;
+    const allSorted = [...ctx.generateCandidates(getCombinedHolidays(localKey, year), year, 20, 3, 16, null, 'mon-fri')]
+      .filter(t => t.start.getFullYear() === year || t.end.getFullYear() === year)
+      .sort((a, b) => b.score - a.score || b.total - a.total || a.leave - b.leave);
+    const seeded = pickShowcaseSingleBreaks(localKey, year, lang, false, allSorted);
+    const out = [...seeded];
+    for (const c of allSorted) {
+      if (out.length >= 6) break;
+      if (!out.some(o => tripsOverlap(o, c))) out.push(c);
+    }
+    out.sort((a, b) => b.score - a.score || b.total - a.total || a.leave - b.leave);
+    return out.slice(0, 6);
+  }
+
   function renderStaticTripCard(t, lang = 'en', ccCode = 'GB') {
     const fr = lang === 'fr';
     const de = lang === 'de';
@@ -820,9 +865,7 @@ body.has-consent-banner{padding-bottom:130px}
     const hasDe = DACH_DE_COUNTRIES.has(cc);
     const hasEs = cc === 'ES';
     const lv = verifiedLeave[cc];
-    const bestEn = [[3, 5], [6, 9], [10, 16]].flatMap(([min, max]) =>
-      calcTrips(v.key, 2027, 20, min, max, 'en').filter(t => t.start.getFullYear() === 2027 && t.end.getFullYear() === 2027).slice(0, 1)
-    );
+    const bestEn = pickShowcaseSingleBreaks(v.key, 2027, 'en');
     const yearEndEn = calcTrips(v.key, 2027, 10, 6, 16, 'en').filter(t => t.start.getMonth() === 11 && t.start.getFullYear() === 2027)[0];
     const annualEn = [10, 20].map(budget => calcAnnualPlan(v.key, 2027, budget, 'en'));
     const holCount = data.holidays[v.key]['2027'].length;
@@ -909,8 +952,8 @@ body.has-consent-banner{padding-bottom:130px}
       </section>
       <section class="section guide-section">
         <div class="wrap">
-          <h2>Three high-value single breaks in 2027 (${esc(v.nativeTerm)})</h2>
-          <p>Compare a standalone long weekend (3–5 days), a one-week break (6–9 days) and an extended break (10–16 days). Each card is an independent single-break option ranked by total days off per leave day booked.</p>
+          <h2>High-value single breaks in 2027 (${esc(v.nativeTerm)})</h2>
+          <p>Compare standalone long-weekend bridges (3–5 days), a one-week break (6–9 days) and an extended break (10–16 days) across distinct public holidays. Each card is an independent single-break option ranked by total days off per leave day booked.</p>
           ${bestEn.map(t => renderStaticTripCard(t, 'en', cc)).join('')}
           <h2>Christmas and New Year 2027/2028</h2>
           ${yearEndEn ? renderStaticTripCard(yearEndEn, 'en', cc) : '<p>No holiday-assisted 6–16 day year-end break was returned within a ten-day leave allowance because the relevant holidays fall on weekends. Toggle Dec 24 or Dec 31 as company free days in the interactive planner if your employer closes.</p>'}
@@ -975,9 +1018,7 @@ body.has-consent-banner{padding-bottom:130px}
       let hf = await fs.readFile(fFr, 'utf8');
       const relUrlFr = `/fr/country/${ccLower}/`;
       const ovFr = seoOverrides.pages?.[relUrlFr] || {};
-      const bestFr = [[3, 5], [6, 9], [10, 16]].flatMap(([min, max]) =>
-        calcTrips(v.key, 2027, 20, min, max, 'fr').filter(t => t.start.getFullYear() === 2027 && t.end.getFullYear() === 2027).slice(0, 1)
-      );
+      const bestFr = pickShowcaseSingleBreaks(v.key, 2027, 'fr');
       const yearEndFr = calcTrips(v.key, 2027, 10, 6, 16, 'fr').filter(t => t.start.getMonth() === 11 && t.start.getFullYear() === 2027)[0];
       const annualFr = [10, 20].map(budget => calcAnnualPlan(v.key, 2027, budget, 'fr'));
       const entitlementFr = lv ? (lv.display_fr || lv.display) : 'Consultez l’autorité nationale du travail';
@@ -1037,8 +1078,8 @@ body.has-consent-banner{padding-bottom:130px}
       </section>
       <section class="section guide-section">
         <div class="wrap">
-          <h2>Trois ponts et coupures individuelles à fort multiplicateur en 2027</h2>
-          <p>Comparez un week-end prolongé (3–5 jours), une coupure d’une semaine (6–9 jours) et un séjour long (10–16 jours). Chaque carte est une option individuelle indépendante.</p>
+          <h2>Ponts et coupures individuelles à fort multiplicateur en 2027</h2>
+          <p>Comparez des week-ends prolongés (3–5 jours), une coupure d’une semaine (6–9 jours) et un séjour long (10–16 jours) sur différents jours fériés. Chaque carte est une option individuelle indépendante.</p>
           ${bestFr.map(t => renderStaticTripCard(t, 'fr', cc)).join('')}
           <h2>Noël et Nouvel An 2027/2028</h2>
           ${yearEndFr ? renderStaticTripCard(yearEndFr, 'fr', cc) : '<p>Aucun pont de fin d’année de 6 à 16 jours n’est disponible par défaut car les fêtes tombent le week-end. Si votre employeur offre le 24 ou le 31 décembre, activez-les dans le calendrier interactif.</p>'}
@@ -1101,9 +1142,7 @@ body.has-consent-banner{padding-bottom:130px}
     if (hasDe) {
       const deDir = path.join(ROOT, 'de', 'country', ccLower);
       await fs.mkdir(deDir, { recursive: true });
-      const bestDe = [[3, 5], [6, 9], [10, 16]].flatMap(([min, max]) =>
-        calcTrips(v.key, 2027, 20, min, max, 'de').filter(t => t.start.getFullYear() === 2027 && t.end.getFullYear() === 2027).slice(0, 1)
-      );
+      const bestDe = pickShowcaseSingleBreaks(v.key, 2027, 'de');
       const yearEndDe = calcTrips(v.key, 2027, 10, 6, 16, 'de').filter(t => t.start.getMonth() === 11 && t.start.getFullYear() === 2027)[0];
       const annualDe = [10, 20].map(budget => calcAnnualPlan(v.key, 2027, budget, 'de'));
       const faqsDe = buildCountryFaqItems(v, annualDe[0], annualDe[1], holCount, v.noteDe || '', 'de');
@@ -1188,8 +1227,8 @@ ${buildHreflangTags(ccLower, true)}
   </section>
   <section class="section guide-section">
     <div class="wrap">
-      <h2>Drei besonders ergiebige Brückentag-Fenster 2027 (${esc(v.nameDe)})</h2>
-      <p>Vergleich eines langen Wochenendes (3–5 Tage), einer Urlaubswoche (6–9 Tage) und eines längeren Urlaubs (10–16 Tage). Jede Karte ist eine eigenständige Einzeloption.</p>
+      <h2>Besonders ergiebige Brückentag-Fenster 2027 (${esc(v.nameDe)})</h2>
+      <p>Vergleich von langen Wochenenden (3–5 Tage), einer Urlaubswoche (6–9 Tage) und einem längeren Urlaub (10–16 Tage). Jede Karte ist eine eigenständige Einzeloption.</p>
       ${bestDe.map(t => renderStaticTripCard(t, 'de', cc)).join('')}
       <h2>Weihnachten und Neujahr 2027/2028</h2>
       ${yearEndDe ? renderStaticTripCard(yearEndDe, 'de', cc) : '<p>Da der 25. und 26. Dezember 2027 auf das Wochenende fallen, entsteht ohne freie Firmentage kein feiertagsgestütztes Brückentag-Fenster. Falls Ihr Arbeitgeber Heiligabend (24.12.) oder Silvester (31.12.) frei gibt, aktivieren Sie diese Tage mit einem Klick im interaktiven Kalender.</p>'}
@@ -1233,9 +1272,7 @@ ${buildHreflangTags(ccLower, true)}
     if (hasEs) {
       const esDir = path.join(ROOT, 'es', 'country', 'es');
       await fs.mkdir(esDir, { recursive: true });
-      const bestEs = [[3, 5], [6, 9], [10, 16]].flatMap(([min, max]) =>
-        calcTrips(v.key, 2027, 20, min, max, 'es').filter(t => t.start.getFullYear() === 2027 && t.end.getFullYear() === 2027).slice(0, 1)
-      );
+      const bestEs = pickShowcaseSingleBreaks(v.key, 2027, 'es');
       const yearEndEs = calcTrips(v.key, 2027, 10, 6, 16, 'es').filter(t => t.start.getMonth() === 11 && t.start.getFullYear() === 2027)[0];
       const annualEs = [10, 20].map(budget => calcAnnualPlan(v.key, 2027, budget, 'es'));
       const pageUrlEs = 'https://holidaymaximizer.com/es/country/es/';
@@ -1331,8 +1368,8 @@ ${buildHreflangTags('es', false, true)}
   </section>
   <section class="section guide-section">
     <div class="wrap">
-      <h2>Tres puentes y escapadas de máxima eficiencia en 2027 (España)</h2>
-      <p>Compara un puente corto (3–5 días), una semana completa (6–9 días) y unas vacaciones largas (10–16 días).</p>
+      <h2>Puentes y escapadas de máxima eficiencia en 2027 (España)</h2>
+      <p>Compara puentes cortos (3–5 días), una semana completa (6–9 días) y unas vacaciones largas (10–16 días) en distintos festivos.</p>
       ${bestEs.map(t => renderStaticTripCard(t, 'es', 'ES')).join('')}
       <h2>Navidad y Año Nuevo 2027/2028</h2>
       ${yearEndEs ? renderStaticTripCard(yearEndEs, 'es', 'ES') : '<p>Como el 25 de diciembre de 2027 y el 1 de enero de 2028 caen en sábado, marca en un clic el 24 o 31 de diciembre (o lunes de traslado autonómico) en el calendario interactivo si tu convenio los concede libres.</p>'}
@@ -1570,23 +1607,29 @@ ${buildHreflangTags('es', false, true)}
   }
 
   console.log('3e. Setting non-worked directory country pages (/country/<iso2>/) to noindex,follow with reciprocal hreflang...');
+  const nonWorkedTasks = [];
   for (const [cc] of Object.entries(verifiedLeave)) {
     if (FLAGSHIP_CFG[cc]) continue;
     const ccLower = cc.toLowerCase();
     for (const prefix of ['', 'fr/']) {
-      const f = path.join(ROOT, prefix, 'country', ccLower, 'index.html');
-      try {
-        await fs.stat(f);
-      } catch {
-        continue;
-      }
-      let h = await fs.readFile(f, 'utf8');
-      h = h.replace(/<meta[^>]*name="robots"[^>]*>/g, '');
-      h = h.replace('</head>', '<meta name="robots" content="noindex,follow"/></head>');
-      h = h.replace(/<link[^>]*hreflang=[^>]*>/g, '');
-      h = h.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1${buildHreflangTags(ccLower, false)}`);
-      await fs.writeFile(f, h);
+      nonWorkedTasks.push(async () => {
+        const f = path.join(ROOT, prefix, 'country', ccLower, 'index.html');
+        try {
+          await fs.stat(f);
+        } catch {
+          return;
+        }
+        let h = await fs.readFile(f, 'utf8');
+        h = h.replace(/<meta[^>]*name="robots"[^>]*>/g, '');
+        h = h.replace('</head>', '<meta name="robots" content="noindex,follow"/></head>');
+        h = h.replace(/<link[^>]*hreflang=[^>]*>/g, '');
+        h = h.replace(/(<link[^>]*rel="canonical"[^>]*>)/i, `$1${buildHreflangTags(ccLower, false)}`);
+        await fs.writeFile(f, h);
+      });
     }
+  }
+  for (let i = 0; i < nonWorkedTasks.length; i += 32) {
+    await Promise.all(nonWorkedTasks.slice(i, i + 32).map(fn => fn()));
   }
 
   console.log('4. Rebuilding all 138 Regional/Year pages (2026–2031) & resolving single-calendar 2027 cannibalization...');
@@ -1596,7 +1639,7 @@ ${buildHreflangTags('es', false, true)}
     const years = data.years;
 
     for (const yr of years) {
-      const topTrips = calcTrips(localKey, yr, 20, 3, 16, 'en').filter(t => t.start.getFullYear() === yr || t.end.getFullYear() === yr).slice(0, 6);
+      const topTrips = pickRegionalTopBreaks(localKey, yr, 'en');
       const hols = data.holidays[localKey][String(yr)] || [];
       const plannerUrl = `/?country=${baseCC}&amp;year=${yr}&amp;leave=20&amp;range=3-16${localKey.includes('-') ? '&amp;region=' + localKey : ''}#planner`;
       const frPlannerUrl = `/fr/?country=${baseCC}&amp;year=${yr}&amp;leave=20&amp;range=3-16${localKey.includes('-') ? '&amp;region=' + localKey : ''}#planner`;
@@ -1767,8 +1810,9 @@ ${buildHreflangTags('es', false, true)}
       <h2>What does “maximizing 2027 leave &amp; PTO” mean?</h2>
       <p>Choose a country, your state or region, a planning year (defaulting to <strong>2027</strong> for peak new-year leave booking), the leave days you can book, your preferred trip length and your <strong>workweek pattern</strong> (standard <strong>Monday–Friday</strong>, <strong>4-day Monday–Thursday</strong>, <strong>Sunday–Thursday</strong> or <strong>Tuesday–Saturday</strong>). The planner counts each ordinary working day in your selected workweek as leave, then bridges those workdays across your scheduled weekly rest days and official public holidays.</p>
       <p>Your results appear in two distinct modes: <strong>Mode 1 (Combined full-year schedule)</strong> uses dynamic programming plus an interactive <strong>12-month visual calendar</strong> (where you can toggle employer-specific free days like Dec 24, Dec 31 or Black Friday in 1 click), while <strong>Mode 2 (Individual break alternatives)</strong> ranks standalone single breaks by efficiency multiplier.</p>
-      <h2>A real example: Ireland, 2027</h2>
-      <div class="trip-card"><h3>4 leave days → 9 consecutive days off (2.25× multiplier)</h3><p>Book <strong>30 March–2 April 2027</strong> (Tuesday–Friday). With Easter Monday on <strong>29 March 2027</strong> and the weekends of 27–28 March and 3–4 April, your break runs <strong>27 March–4 April 2027</strong> (return to work: Monday 5 April 2027).</p><p>9 days = 4 leave days + 1 workday public holiday + 4 weekend days. Good Friday is not assumed off in Ireland because it is not a statutory public holiday. <a href="/country/ie/">See Ireland’s 2027 dates and local rules</a>.</p><a href="/?country=IE&amp;year=2027&amp;leave=4&amp;range=6-9#planner">Open this 4-day Ireland example in the planner →</a></div>
+      <h2>Real examples: Ireland, 2027 (long weekend vs. full week)</h2>
+      <div class="trip-card"><h3>Long weekend (3–5 days): 2 leave days → 5 consecutive days off (2.50× multiplier)</h3><p>St Patrick’s Day falls on <strong>Wednesday 17 March 2027</strong>. Book <strong>Thursday 18 and Friday 19 March 2027</strong> to bridge Wednesday’s public holiday into the weekend of 20–21 March for a 5-day break running <strong>17–21 March 2027</strong> (return to work: Monday 22 March 2027).</p><p>5 days = 2 leave days + 1 workday public holiday + 2 weekend days — ideal when your trip length is set to <em>Long weekend (3–5 days)</em>. <a href="/country/ie/">See all 10 Irish 2027 bank holidays and local rules</a>.</p><a href="/?country=IE&amp;year=2027&amp;leave=2&amp;range=3-5#planner">Open this 2-day St Patrick’s Day example in the planner →</a></div>
+      <div class="trip-card"><h3>One-week break (6–9 days): 4 leave days → 9 consecutive days off (2.25× multiplier)</h3><p>Book <strong>30 March–2 April 2027</strong> (Tuesday–Friday). With Easter Monday on <strong>29 March 2027</strong> and the weekends of 27–28 March and 3–4 April, your break runs <strong>27 March–4 April 2027</strong> (return to work: Monday 5 April 2027).</p><p>9 days = 4 leave days + 1 workday public holiday + 4 weekend days. Good Friday is not assumed off in Ireland because it is not a statutory public holiday (toggle it on the 12-month grid if your employer closes). <a href="/country/ie/">Open the full Ireland 2027 10-day &amp; 20-day schedule</a>.</p><a href="/?country=IE&amp;year=2027&amp;leave=4&amp;range=6-9#planner">Open this 4-day Ireland Easter example in the planner →</a></div>
       <h2>Start with a worked 2027 country guide (20 flagship markets)</h2>
       <nav class="featured-guides" aria-label="Detailed 2027 country guides">${Object.entries(FLAGSHIP_CFG).map(([c, v]) => `<a href="/country/${c.toLowerCase()}/">${v.name} 2027</a>`).join('')}</nav>
       <h2>German DACH Brückentage 2027 &amp; Spanish Puentes 2027 Guides</h2>
@@ -1891,75 +1935,76 @@ ${buildHreflangTags('es', false, true)}
   const allHtmlFiles = await walkHtml(ROOT);
   const indexedUrls = new Map(); // canonicalUrl -> lastmod
 
-  for (const f of allHtmlFiles) {
-    let h = await fs.readFile(f, 'utf8');
-    const rel = path.relative(ROOT, f).replaceAll('\\', '/');
-    const isFr = rel.startsWith('fr/');
-    const isDe = rel.startsWith('de/');
-    const isEs = rel.startsWith('es/');
+  for (let i = 0; i < allHtmlFiles.length; i += 32) {
+    await Promise.all(allHtmlFiles.slice(i, i + 32).map(async f => {
+      let h = await fs.readFile(f, 'utf8');
+      const rel = path.relative(ROOT, f).replaceAll('\\', '/');
+      const isFr = rel.startsWith('fr/');
+      const isDe = rel.startsWith('de/');
+      const isEs = rel.startsWith('es/');
 
-    // Rewrite any CSS/JS asset references to current content-hashed bundle & canonicalize site contact email
-    h = h
-      .replace(/\/assets\/style(?:-v1[0-9a-z-]+)?\.css/g, `/assets/${cssAssetName}`)
-      .replace(/\/assets\/app(?:-v1[0-9a-z-]+)?\.js/g, `/assets/${jsAssetName}`)
-      .replaceAll('contact@kattegatstudio.dk', 'contact@holidaymaximizer.com');
+      // Rewrite any CSS/JS asset references to current content-hashed bundle & canonicalize site contact email
+      h = h
+        .replace(/\/assets\/style(?:-v1[0-9a-z-]+)?\.css/g, `/assets/${cssAssetName}`)
+        .replace(/\/assets\/app(?:-v1[0-9a-z-]+)?\.js/g, `/assets/${jsAssetName}`)
+        .replaceAll('contact@kattegatstudio.dk', 'contact@holidaymaximizer.com');
 
-    h = h.replace(/<meta[^>]*name="google-adsense-account"[^>]*>/gi, '');
-    h = h.replace(/<script[^>]*pagead2\.googlesyndication\.com[^>]*><\/script>/gi, '');
-    h = h.replace(/(<div class="ad-slot" data-ad-slot="B1"><\/div>\s*){2,}/g, '<div class="ad-slot" data-ad-slot="B1"></div>');
+      h = h.replace(/<meta[^>]*name="google-adsense-account"[^>]*>/gi, '');
+      h = h.replace(/<script[^>]*pagead2\.googlesyndication\.com[^>]*><\/script>/gi, '');
+      h = h.replace(/(<div class="ad-slot" data-ad-slot="B1"><\/div>\s*){2,}/g, '<div class="ad-slot" data-ad-slot="B1"></div>');
 
-    if (h.includes('<header class="site-header">') && h.includes('class="skip-link"')) {
-      const skipMatch = h.match(/<a[^>]*class="skip-link"[^>]*>[\s\S]*?<\/a>/i);
-      if (skipMatch) {
-        const skipTag = skipMatch[0];
-        h = h.replace(skipTag, '');
-        h = h.replace(/<body([^>]*)>\s*/i, `<body$1>${skipTag}`);
+      if (h.includes('<header class="site-header">') && h.includes('class="skip-link"')) {
+        const skipMatch = h.match(/<a[^>]*class="skip-link"[^>]*>[\s\S]*?<\/a>/i);
+        if (skipMatch) {
+          const skipTag = skipMatch[0];
+          h = h.replace(skipTag, '');
+          h = h.replace(/<body([^>]*)>\s*/i, `<body$1>${skipTag}`);
+        }
       }
-    }
 
-    if (rel === 'fr/compare/index.html' || rel === 'fr/ranking/index.html') {
-      h = h.replace('<meta name="robots" content="noindex,follow"/>', '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/>');
-    }
-
-    // Ensure both GSC verification tags and consent-gated Travelpayouts verification loader are present
-    if (!h.includes(GSC_VERIFICATION_DOMAIN)) {
-      h = h.replace(/(<meta[^>]*name="viewport"[^>]*>)/i, `$1<meta name="google-site-verification" content="${GSC_VERIFICATION_DOMAIN}"/>`);
-    }
-    if (!h.includes(GSC_VERIFICATION_PREFIX)) {
-      h = h.replace(/(<meta[^>]*name="google-site-verification"[^>]*>)/i, `$1<meta name="google-site-verification" content="${GSC_VERIFICATION_PREFIX}"/>`);
-    }
-    h = h.replace(/<script[^>]*data-tp-drive="1"[^>]*>[\s\S]*?<\/script>/gi, '');
-    if (rel === 'index.html' || rel === 'fr/index.html' || rel === 'de/index.html' || rel === 'es/index.html') {
-      const tpLoader = `<script data-tp-drive="1" data-noptimize="1" data-cfasync="false" data-cmp-ab="2">(function(){try{var q=location.search||'';if(q.indexOf('init_trs=621892')>-1){var s=document.createElement('script');s.async=1;s.setAttribute('data-cmp-ab','2');s.src='https://tpembars.com/NjIxODky.js?t=621892';document.head.appendChild(s);}}catch(e){}})();</script>`;
-      h = h.replace('</head>', `${tpLoader}</head>`);
-    }
-
-    if (!h.includes('noindex') && rel !== '404.html') {
-      if (!h.includes('name="robots"')) {
-        h = h.replace('</head>', '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/></head>');
+      if (rel === 'fr/compare/index.html' || rel === 'fr/ranking/index.html') {
+        h = h.replace('<meta name="robots" content="noindex,follow"/>', '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/>');
       }
-      const canonical = h.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/i)?.[1] || h.match(/<link[^>]*href="([^"]+)"[^>]*rel="canonical"/i)?.[1];
-      const expectedUrl = `https://holidaymaximizer.com/${rel === 'index.html' ? '' : rel.replace(/index\.html$/, '')}`;
-      if (canonical && canonical === expectedUrl) {
-        // Compute body content hash (ignoring hashed asset filenames) for accurate <lastmod>
-        const mainContent = h.match(/<main[\s\S]*?<\/main>/)?.[0] || h;
-        const cHash = shortHash(mainContent);
-        const prev = lastmodManifest[canonical];
-        const lastmod = prev && prev.hash === cHash ? prev.lastmod : TODAY;
-        lastmodManifest[canonical] = { hash: cHash, lastmod };
-        indexedUrls.set(canonical, lastmod);
-      }
-    }
 
-    if (!h.includes('data-open-consent')) {
-      if (isFr) {
-        h = h.replace('<a href="/fr/privacy/">Confidentialité</a>', '<a href="/fr/privacy/">Confidentialité</a><a href="#" data-open-consent>Préférences cookies</a>');
-      } else if (!isDe && !isEs) {
-        h = h.replace('<a href="/privacy/">Privacy</a>', '<a href="/privacy/">Privacy</a><a href="#" data-open-consent>Cookie preferences</a>');
+      // Ensure both GSC verification tags and consent-gated Travelpayouts verification loader are present
+      if (!h.includes(GSC_VERIFICATION_DOMAIN)) {
+        h = h.replace(/(<meta[^>]*name="viewport"[^>]*>)/i, `$1<meta name="google-site-verification" content="${GSC_VERIFICATION_DOMAIN}"/>`);
       }
-    }
+      if (!h.includes(GSC_VERIFICATION_PREFIX)) {
+        h = h.replace(/(<meta[^>]*name="google-site-verification"[^>]*>)/i, `$1<meta name="google-site-verification" content="${GSC_VERIFICATION_PREFIX}"/>`);
+      }
+      h = h.replace(/<script[^>]*data-tp-drive="1"[^>]*>[\s\S]*?<\/script>/gi, '');
+      if (rel === 'index.html' || rel === 'fr/index.html' || rel === 'de/index.html' || rel === 'es/index.html') {
+        const tpLoader = `<script data-tp-drive="1" data-noptimize="1" data-cfasync="false" data-cmp-ab="2">(function(){try{var q=location.search||'';if(q.indexOf('init_trs=621892')>-1){var s=document.createElement('script');s.async=1;s.setAttribute('data-cmp-ab','2');s.src='https://tpembars.com/NjIxODky.js?t=621892';document.head.appendChild(s);}}catch(e){}})();</script>`;
+        h = h.replace('</head>', `${tpLoader}</head>`);
+      }
 
-    await fs.writeFile(f, h);
+      if (!h.includes('noindex') && rel !== '404.html') {
+        if (!h.includes('name="robots"')) {
+          h = h.replace('</head>', '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"/></head>');
+        }
+        const canonical = h.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/i)?.[1] || h.match(/<link[^>]*href="([^"]+)"[^>]*rel="canonical"/i)?.[1];
+        const expectedUrl = `https://holidaymaximizer.com/${rel === 'index.html' ? '' : rel.replace(/index\.html$/, '')}`;
+        if (canonical && canonical === expectedUrl) {
+          const mainContent = h.match(/<main[\s\S]*?<\/main>/)?.[0] || h;
+          const cHash = shortHash(mainContent);
+          const prev = lastmodManifest[canonical];
+          const lastmod = prev && prev.hash === cHash ? prev.lastmod : TODAY;
+          lastmodManifest[canonical] = { hash: cHash, lastmod };
+          indexedUrls.set(canonical, lastmod);
+        }
+      }
+
+      if (!h.includes('data-open-consent')) {
+        if (isFr) {
+          h = h.replace('<a href="/fr/privacy/">Confidentialité</a>', '<a href="/fr/privacy/">Confidentialité</a><a href="#" data-open-consent>Préférences cookies</a>');
+        } else if (!isDe && !isEs) {
+          h = h.replace('<a href="/privacy/">Privacy</a>', '<a href="/privacy/">Privacy</a><a href="#" data-open-consent>Cookie preferences</a>');
+        }
+      }
+
+      await fs.writeFile(f, h);
+    }));
   }
 
   await fs.writeFile(manifestPath, JSON.stringify(lastmodManifest, null, 2));

@@ -165,8 +165,12 @@ function getPatternMeta(pattern = 'mon-fri', lang = 'en') {
 }
 
 const FMT_CACHE = {};
+const FMT_STR_CACHE = new Map();
 function fmt(d, withYear = false) {
   const tag = localeTag(HM.lang);
+  const strKey = `${tag}|${withYear ? 1 : 0}|${d.getTime()}`;
+  const cached = FMT_STR_CACHE.get(strKey);
+  if (cached !== undefined) return cached;
   const key = `${tag}-${withYear ? 'y' : 'n'}`;
   if (!FMT_CACHE[key]) {
     FMT_CACHE[key] = new Intl.DateTimeFormat(tag, {
@@ -176,15 +180,22 @@ function fmt(d, withYear = false) {
       ...(withYear ? { year: 'numeric' } : {})
     });
   }
-  return FMT_CACHE[key].format(d);
+  const res = FMT_CACHE[key].format(d);
+  if (FMT_STR_CACHE.size < 6000) FMT_STR_CACHE.set(strKey, res);
+  return res;
 }
 function fmtMonthShort(d) {
   const tag = localeTag(HM.lang);
+  const strKey = `m|${tag}|${d.getMonth()}`;
+  const cached = FMT_STR_CACHE.get(strKey);
+  if (cached !== undefined) return cached;
   const key = `m-${tag}`;
   if (!FMT_CACHE[key]) {
     FMT_CACHE[key] = new Intl.DateTimeFormat(tag, { month: 'short' });
   }
-  return FMT_CACHE[key].format(d);
+  const res = FMT_CACHE[key].format(d);
+  FMT_STR_CACHE.set(strKey, res);
+  return res;
 }
 function fmtEfficiency(n) {
   const tag = localeTag(HM.lang);
@@ -220,16 +231,20 @@ function trackAggregateEvent(event, extra = {}) {
       ts: Date.now()
     };
     HM.telemetry.events.push(payload);
-    try {
-      const key = 'hm_agg_counts_v13';
-      const counts = JSON.parse(localStorage.getItem(key) || '{}');
-      counts[event] = (counts[event] || 0) + 1;
-      localStorage.setItem(key, JSON.stringify(counts));
-    } catch (_) {}
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' && typeof location !== 'undefined' && location.protocol.startsWith('http')) {
-      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      navigator.sendBeacon('/api/event', blob);
-    }
+    setTimeout(() => {
+      try {
+        const key = 'hm_agg_counts_v13';
+        const counts = JSON.parse(localStorage.getItem(key) || '{}');
+        counts[event] = (counts[event] || 0) + 1;
+        localStorage.setItem(key, JSON.stringify(counts));
+      } catch (_) {}
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' && typeof location !== 'undefined' && location.protocol.startsWith('http')) {
+          const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+          navigator.sendBeacon('/api/event', blob);
+        }
+      } catch (_) {}
+    }, 0);
   } catch (_) {}
 }
 
@@ -346,10 +361,12 @@ function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null,
   const searchEnd = makeDate(year + 1, 0, 31);
   const maxWorkdaysInWeek = getPatternMeta(pattern).workdaysPerWeek;
 
-  // Precompute 14-month daily timeline (start - 1 day .. searchEnd + 1 day) once (~429 items)
+  // Precompute 14.5-month daily timeline (start - 1 day .. searchEnd + 15 days) once (~443 items)
   const timeline = [];
   const preStart = addDays(start, -1);
-  const postEnd = addDays(searchEnd, 1);
+  const postEnd = addDays(searchEnd, 15);
+  const searchEndMs = searchEnd.getTime();
+  let maxIdx = 0;
   for (let cur = new Date(preStart); cur <= postEnd; cur = addDays(cur, 1)) {
     const key = iso(cur);
     const isRest = isWeekend(cur, pattern);
@@ -364,63 +381,75 @@ function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null,
       onRestDay: Boolean(hName && isRest),
       yr: cur.getFullYear(),
       isFree: isRest || Boolean(hName),
-      isBlackout: Boolean(blackoutSet && type === 'work' && blackoutSet.has(key))
+      isBlackout: Boolean(blackoutSet && type === 'work' && blackoutSet.has(key)),
+      nextReturnDate: null
     });
+    if (cur.getTime() === searchEndMs) maxIdx = timeline.length - 1;
   }
 
-  // Index 1 in timeline corresponds to `start`
-  const maxIdx = timeline.length - 2; // corresponds to `searchEnd`
+  let nextWork = nextWorkingDay(timeline[timeline.length - 1].date, hmap, pattern);
+  for (let i = timeline.length - 1; i >= 0; i--) {
+    timeline[i].nextReturnDate = nextWork;
+    if (timeline[i].type === 'work') nextWork = timeline[i].date;
+  }
+
+  // Index 1 in timeline corresponds to `start`; incremental O(N * L) window scan
   for (let sIdx = 1; sIdx <= maxIdx; sIdx++) {
     const dObj = timeline[sIdx].date;
     if (dObj > lastStart) break;
     if (earliest && dObj < earliest) continue;
-    for (let len = minTrip; len <= maxTrip; len++) {
+
+    const prevFree = timeline[sIdx - 1].isFree;
+    const startsOnFree = timeline[sIdx].type !== 'work';
+    const crossesPrev = dObj < selectedStart;
+    const maxLenHere = Math.min(maxTrip, maxIdx - sIdx + 1);
+
+    let leave = 0, hol = 0, weekend = 0, restHol = 0, curLeaveRun = 0, maxLeaveRun = 0;
+    let lPrev = 0, lCur = 0, lNext = 0;
+
+    for (let len = 1; len <= maxLenHere; len++) {
       const eIdx = sIdx + len - 1;
-      if (eIdx > maxIdx) break;
-      const eObj = timeline[eIdx].date;
+      const item = timeline[eIdx];
+      if (item.type === 'holiday') {
+        hol++;
+        curLeaveRun = 0;
+      } else if (item.type === 'weekend') {
+        weekend++;
+        if (item.onRestDay) restHol++;
+        curLeaveRun = 0;
+      } else {
+        if (item.isBlackout) break;
+        leave++;
+        if (leave > budget) break;
+        curLeaveRun++;
+        if (curLeaveRun > maxLeaveRun) maxLeaveRun = curLeaveRun;
+        if (item.yr === year) lCur++;
+        else if (item.yr < year) lPrev++;
+        else lNext++;
+      }
+
+      if (len < minTrip || leave < 1 || hol < 1) continue;
+      const eObj = item.date;
       if (eObj < selectedStart) continue;
 
-      let leave = 0, hol = 0, weekend = 0, restHol = 0, curLeaveRun = 0, maxLeaveRun = 0, hitsBlackout = false;
-      const leaveByYear = {};
-      for (let k = sIdx; k <= eIdx; k++) {
-        const item = timeline[k];
-        if (item.type === 'holiday') {
-          hol++;
-          curLeaveRun = 0;
-        } else if (item.type === 'weekend') {
-          weekend++;
-          if (item.onRestDay) restHol++;
-          curLeaveRun = 0;
-        } else {
-          if (item.isBlackout) {
-            hitsBlackout = true;
-            break;
-          }
-          leave++;
-          if (leave > budget) break;
-          curLeaveRun++;
-          if (curLeaveRun > maxLeaveRun) maxLeaveRun = curLeaveRun;
-          leaveByYear[item.yr] = (leaveByYear[item.yr] || 0) + 1;
-        }
-      }
-      if (hitsBlackout || leave < 1 || leave > budget || hol < 1) continue;
-
-      const prevFree = timeline[sIdx - 1].isFree;
       const nextFree = timeline[eIdx + 1].isFree;
-      const startsOnFree = timeline[sIdx].type !== 'work';
-      const endsOnFree = timeline[eIdx].type !== 'work';
+      const endsOnFree = item.type !== 'work';
       const isTrueBridge = startsOnFree && endsOnFree && !prevFree && !nextFree && maxLeaveRun < maxWorkdaysInWeek;
-      const crossesPrev = dObj < selectedStart;
       const crossesNext = eObj > selectedEnd;
       const eff = len / leave;
       const boundaryBonus = (crossesPrev || crossesNext) ? 2.5 : 0;
       const bridgeBonus = isTrueBridge ? 3.5 : (startsOnFree && endsOnFree ? 1.5 : 0);
-      const score = eff * 12 + len * 0.28 + hol * 0.45 - (leave / budget) * 0.15 + boundaryBonus + bridgeBonus;
-      const returnDate = nextWorkingDay(eObj, hmap, pattern);
+      const endsOnRest = item.type === 'weekend';
+      const score = eff * 12 + len * 0.28 + hol * 0.45 - (leave / budget) * 0.15 + boundaryBonus + bridgeBonus + (endsOnRest ? 0.04 : 0);
+      const leaveByYear = {};
+      if (lPrev > 0) leaveByYear[year - 1] = lPrev;
+      if (lCur > 0) leaveByYear[year] = lCur;
+      if (lNext > 0) leaveByYear[year + 1] = lNext;
+
       cand.push({
         start: dObj,
         end: eObj,
-        returnDate,
+        returnDate: item.nextReturnDate,
         leave,
         total: len,
         hol,
@@ -439,8 +468,10 @@ function generateCandidates(hs, year, budget, minTrip, maxTrip, earliest = null,
   return cand;
 }
 
-function optimize(hs, year, budget, minTrip, maxTrip, earliest = null, pattern = 'mon-fri', blackoutSet = null) {
-  const cand = generateCandidates(hs, year, budget, minTrip, maxTrip, earliest, pattern, blackoutSet);
+function optimize(hs, year, budget, minTrip, maxTrip, earliest = null, pattern = 'mon-fri', blackoutSet = null, preCandidates = null) {
+  const cand = preCandidates
+    ? preCandidates.filter(c => c.total >= minTrip && c.total <= maxTrip)
+    : generateCandidates(hs, year, budget, minTrip, maxTrip, earliest, pattern, blackoutSet);
   cand.sort((a, b) => b.score - a.score || b.total - a.total || a.leave - b.leave);
   const out = [];
   const overlaps = (a, b) => Math.max(a.start, b.start) <= Math.min(a.end, b.end);
@@ -460,8 +491,11 @@ function optimize(hs, year, budget, minTrip, maxTrip, earliest = null, pattern =
   return out.slice(0, 10);
 }
 
-function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri', blackoutSet = null) {
-  const allCand = generateCandidates(hs, year, budget, 3, 16, earliest, pattern, blackoutSet)
+function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri', blackoutSet = null, preCandidates = null) {
+  const baseCand = preCandidates
+    ? preCandidates.filter(c => c.total >= 3 && c.total <= 16)
+    : generateCandidates(hs, year, budget, 3, 16, earliest, pattern, blackoutSet);
+  const allCand = baseCand
     .filter(c => c.isTrueBridge && (c.leaveByYear[year] || 0) >= 1 && !c.crossesPrev);
 
   allCand.sort((a, b) => a.end - b.end || a.start - b.start);
@@ -504,7 +538,8 @@ function buildAnnualPlan(hs, year, budget, earliest = null, pattern = 'mon-fri',
   for (let i = 1; i <= n; i++) {
     const c = allCand[i - 1];
     const p = prevIdx[i - 1] + 1;
-    const val = (c.total - c.leave) * 10 + c.hol * 2.5 + c.efficiency * 0.5 - c.leave * 0.05;
+    const endsOnRest = c.days[c.days.length - 1]?.type === 'weekend';
+    const val = (c.total - c.leave) * 10 + c.hol * 2.5 + c.efficiency * 0.5 - c.leave * 0.05 + (endsOnRest ? 0.01 : 0);
     for (let b = 0; b <= budget; b++) {
       let bestVal = dp[i - 1][b];
       let took = 0;
@@ -913,19 +948,33 @@ function renderMiniCalendarGrid(year, baseHolidayList, plan, pattern, code) {
   const presets = getSmartPresets(code, year, baseHolidayList);
   const customCount = HM.extraFreeDays.size + HM.blackoutDays.size;
 
+  if (!HM._yearCalCache) HM._yearCalCache = {};
+  if (!HM._yearCalCache[year]) {
+    const months = [];
+    for (let m = 0; m < 12; m++) {
+      const first = makeDate(year, m, 1);
+      const startOffset = (first.getDay() + 6) % 7;
+      const daysInMonth = makeDate(year, m + 1, 0).getDate();
+      const days = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const cur = makeDate(year, m, d);
+        days.push({ d, cur, k: iso(cur) });
+      }
+      months.push({ first, startOffset, days });
+    }
+    HM._yearCalCache[year] = months;
+  }
+
   const monthsHtml = [];
   for (let m = 0; m < 12; m++) {
-    const first = makeDate(year, m, 1);
-    const monthName = fmtMonthShort(first);
-    const startOffset = (first.getDay() + 6) % 7; // Monday = 0
-    const daysInMonth = makeDate(year, m + 1, 0).getDate();
+    const mInfo = HM._yearCalCache[year][m];
+    const monthName = fmtMonthShort(mInfo.first);
     const cells = [];
-    for (let s = 0; s < startOffset; s++) {
+    for (let s = 0; s < mInfo.startOffset; s++) {
       cells.push('<span class="mc-empty"></span>');
     }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const cur = makeDate(year, m, d);
-      const k = iso(cur);
+    for (let i = 0; i < mInfo.days.length; i++) {
+      const { d, cur, k } = mInfo.days[i];
       const isExtraFree = HM.extraFreeDays.has(k);
       const isBlackout = HM.blackoutDays.has(k);
       const isHol = hmap.has(k);
@@ -1252,16 +1301,20 @@ async function populate() {
   }
 }
 
-async function holidayList(code, region, year) {
+function holidayListLocalSync(code, region, year) {
   const localKey = region && HM.data.holidays[region]?.[String(year)]
     ? region
     : (!region && HM.data.holidays[code]?.[String(year)] ? code : null);
-  if (localKey) {
-    return {
-      items: HM.data.holidays[localKey][String(year)].map(h => ({ ...h, name: canonicalHolidayName(code, h.date, h.name) })),
-      localKey
-    };
-  }
+  if (!localKey) return null;
+  return {
+    items: HM.data.holidays[localKey][String(year)].map(h => ({ ...h, name: canonicalHolidayName(code, h.date, h.name) })),
+    localKey
+  };
+}
+
+async function holidayList(code, region, year) {
+  const syncRes = holidayListLocalSync(code, region, year);
+  if (syncRes) return syncRes;
   return { items: normalizeApi(await apiHolidays(code, year), region, code), localKey: null };
 }
 
@@ -1280,11 +1333,16 @@ async function run() {
     const pattern = getWorkPattern();
     const patMeta = getPatternMeta(pattern, HM.lang);
 
-    const [previous, current, next] = await Promise.all([
-      holidayList(code, region, year - 1),
-      holidayList(code, region, year),
-      holidayList(code, region, year + 1)
-    ]);
+    const pSync = holidayListLocalSync(code, region, year - 1);
+    const cSync = holidayListLocalSync(code, region, year);
+    const nSync = holidayListLocalSync(code, region, year + 1);
+    const [previous, current, next] = (pSync && cSync && nSync)
+      ? [pSync, cSync, nSync]
+      : await Promise.all([
+          pSync || holidayList(code, region, year - 1),
+          cSync || holidayList(code, region, year),
+          nSync || holidayList(code, region, year + 1)
+        ]);
     const seen = new Map();
     [...previous.items, ...current.items, ...next.items].forEach(h => seen.set(h.date, h));
     const baseYearHolidays = current.items;
@@ -1321,9 +1379,10 @@ async function run() {
     const earliest = year === today.getFullYear() ? today : null;
     const blackoutArg = HM.blackoutDays.size ? HM.blackoutDays : null;
     const hasHols = current.items.length > 0 || HM.extraFreeDays.size > 0;
-    const trips = hasHols ? optimize(hs, year, budget, min, max, earliest, pattern, blackoutArg) : [];
+    const sharedCand = hasHols ? generateCandidates(hs, year, budget, Math.min(min, 3), Math.max(max, 16), earliest, pattern, blackoutArg) : [];
+    const trips = hasHols ? optimize(hs, year, budget, min, max, earliest, pattern, blackoutArg, sharedCand) : [];
     HM.lastTrips = trips;
-    HM.lastPlan = hasHols ? buildAnnualPlan(hs, year, budget, earliest, pattern, blackoutArg) : null;
+    HM.lastPlan = hasHols ? buildAnnualPlan(hs, year, budget, earliest, pattern, blackoutArg, sharedCand) : null;
 
     const cn = $('#locale').selectedOptions[0].text;
     const rn = region && $('#region').selectedOptions[0].text;

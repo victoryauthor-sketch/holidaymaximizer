@@ -179,6 +179,14 @@ async function runNumericalAndBoundaryChecks() {
   assert(enEsHtml.includes('hreflang="es" href="https://holidaymaximizer.com/es/country/es/"'), '/country/es/ must reciprocate Spanish hreflang');
   assert(enEsHtml.includes('marker=826873') && appCode.includes('826873'), 'Travelpayouts affiliate marker 826873 must be active in static guides and client bundle');
 
+  // Verify Ireland 2027 St Patrick's Day 2.50x long-weekend bridge (17–21 Mar 2027, Thu 18 + Fri 19 Mar) & non-repetitive showcase
+  const enIeHtml = await fs.readFile(path.join(ROOT, 'country', 'ie', 'index.html'), 'utf8');
+  const homeHtml = await fs.readFile(path.join(ROOT, 'index.html'), 'utf8');
+  const howHtml = await fs.readFile(path.join(ROOT, 'how-it-works', 'index.html'), 'utf8');
+  assert(enIeHtml.includes('17 Mar 2027 – 21 Mar 2027') && enIeHtml.includes('2.50×'), '/country/ie/ must showcase the 2.50x St Patrick’s Day 5-day bridge (17–21 Mar 2027)');
+  assert(homeHtml.includes('17–21 March 2027') && homeHtml.includes('2.50×') && homeHtml.includes('27 March–4 April 2027'), 'Homepage must showcase both the 2.50x St Patrick’s Day long weekend and 2.25x Easter week example');
+  assert(howHtml.includes('2.50×') && howHtml.includes('4-day Monday–Thursday'), '/how-it-works/ must reflect V14 multi-workweek & Ireland 2.50x/2.25x arithmetic');
+
   // 8. Website email address audit (all public contact addresses must use @holidaymaximizer.com, never legacy @kattegatstudio.dk)
   for (const rel of ['contact/index.html', 'fr/contact/index.html', 'privacy/index.html', 'fr/privacy/index.html', 'legal/index.html', 'fr/legal/index.html', 'about/index.html', 'fr/about/index.html', 'sources/index.html', 'fr/sources/index.html']) {
     const pageContent = await fs.readFile(path.join(ROOT, rel), 'utf8');
